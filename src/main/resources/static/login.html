@@ -6,8 +6,8 @@
   <meta name="description" content="AquaGuard 鱼塘溶氧后台管理系统登录">
   <title>登录 · AquaGuard 鱼塘溶氧后台</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/app.css?v=20261117-9">
-  <link rel="stylesheet" href="assets/login.css?v=20261112-1">
+  <link rel="stylesheet" href="assets/app.css?v=20261125-5">
+  <link rel="stylesheet" href="assets/login.css?v=20261125-3">
 </head>
 <body class="login-body">
   <svg xmlns="http://www.w3.org/2000/svg" class="svg-sprite" aria-hidden="true">
@@ -124,6 +124,19 @@
 
     <section class="login-panel" aria-label="登录表单">
       <div class="login-card">
+        <div class="portal-switch" role="tablist" aria-label="选择登录入口">
+          <button class="portal-tab active" type="button" data-portal="user" role="tab" aria-selected="true">
+            <svg class="icon" aria-hidden="true"><use href="#i-waves"></use></svg>
+            <span>养殖端</span>
+            <em>养殖户</em>
+          </button>
+          <button class="portal-tab" type="button" data-portal="admin" role="tab" aria-selected="false">
+            <svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>
+            <span>管理端</span>
+            <em>平台管理员</em>
+          </button>
+        </div>
+
         <div class="login-card-head">
           <div class="login-mini-mark"><svg class="icon"><use href="#i-waves"></use></svg></div>
           <span class="login-eyebrow">AQUAGUARD CONSOLE</span>
@@ -151,7 +164,7 @@
             <span class="login-input">
               <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
               <input id="password" name="password" type="password" maxlength="64"
-                     autocomplete="current-password" placeholder="请输入密码" required>
+                     autocomplete="off" placeholder="请输入密码" required>
               <button class="pwd-toggle" id="pwdToggle" type="button"
                       aria-label="显示密码" aria-pressed="false" title="显示密码">
                 <svg class="icon"><use href="#i-eye"></use></svg>
@@ -164,7 +177,10 @@
               <input id="rememberUser" type="checkbox">
               <span>记住用户名</span>
             </label>
-            <span class="login-secure"><svg class="icon"><use href="#i-shield"></use></svg>会话保护</span>
+            <span class="login-secure">
+              <button class="login-link login-demo" id="fillDemoBtn" type="button">填入演示账号</button>
+              <svg class="icon"><use href="#i-shield"></use></svg>会话保护
+            </span>
           </div>
 
           <button class="btn primary login-submit" id="loginBtn" type="submit">
@@ -235,12 +251,13 @@
           <svg class="icon"><use href="#i-activity"></use></svg>
           登录状态由服务端会话维护，2 小时无操作自动失效
         </p>
+        <p class="login-build">build 20261126-3</p>
       </div>
     </section>
   </main>
 
-  <script src="assets/api.js?v=20261117-14"></script>
+  <script src="assets/api.js?v=20261125-2"></script>
   <script src="assets/ui.js?v=20261117-1"></script>
-  <script src="assets/login.js?v=20261112-1"></script>
+  <script src="assets/login.js?v=20261126-4"></script>
 </body>
 </html>

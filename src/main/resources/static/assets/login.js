@@ -43,15 +43,121 @@
     themeBtn.addEventListener('click', ui.toggleTheme);
   }
 
+  /* ----------------------------- 登录入口（用户端 / 管理端） ----------------------------- */
+
+  const PORTAL_KEY = 'aquaguard.portal';
+
+  const PORTAL_META = {
+    user: {
+      title: '欢迎回来',
+      subtitle: '登录后进入鱼塘溶氧监控台',
+      submit: '登录养殖端',
+      home: '/index.html'
+    },
+    admin: {
+      title: '管理员登录',
+      subtitle: '登录后进入运营管理后台',
+      submit: '登录管理端',
+      home: '/admin.html'
+    }
+  };
+
+  let portal = 'user';
+  try {
+    const stored = window.localStorage.getItem(PORTAL_KEY);
+    if (stored === 'admin' || stored === 'user') portal = stored;
+  } catch (e) { /* ignore */ }
+
+  // 从 admin.html 被挡回来时，自动选中管理端
+  try {
+    const redirect = new URLSearchParams(window.location.search).get('redirect') || '';
+    // 管理端和全站大屏都需要管理员，其余走用户端
+    if (/^(admin|screen)\.html/.test(redirect)) portal = 'admin';
+    else if (/^index\.html/.test(redirect)) portal = 'user';
+  } catch (e) { /* ignore */ }
+
+  function applyPortal(next, remember) {
+    const target = next === 'admin' ? 'admin' : 'user';
+    // 两个入口是两套账号，切换时把已填内容清掉，避免拿 A 的账号登 B
+    if (target !== portal) {
+      usernameInput.value = '';
+      passwordInput.value = '';
+    }
+    portal = target;
+    if (remember) {
+      try { window.localStorage.setItem(PORTAL_KEY, portal); } catch (e) { /* ignore */ }
+    }
+    const meta = PORTAL_META[portal];
+    const titleEl = document.getElementById('loginCardTitle');
+    const subEl = document.getElementById('loginCardSubtitle');
+    const btnText = document.querySelector('.login-submit-text');
+    if (titleEl) titleEl.textContent = meta.title;
+    if (subEl) subEl.textContent = meta.subtitle;
+    if (btnText) btnText.textContent = meta.submit;
+
+    document.querySelectorAll('.portal-tab').forEach(function (tab) {
+      const active = tab.dataset.portal === portal;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+
+    // 管理端没有自助注册
+    // 管理端不提供自助注册，整行隐藏（只留一个按钮会显得突兀）
+    const switchRow = document.querySelector('.login-switch');
+    if (switchRow) switchRow.hidden = portal === 'admin';
+    hideAlert();
+  }
+
+  document.querySelectorAll('.portal-tab').forEach(function (tab) {
+    tab.addEventListener('click', function () { applyPortal(tab.dataset.portal, true); });
+  });
+
+  // 演示账号一键填入，避免输入法/自动填充把账号密码弄脏
+  const fillDemoBtn = document.getElementById('fillDemoBtn');
+  if (fillDemoBtn) {
+    fillDemoBtn.addEventListener('click', function () {
+      const demo = portal === 'admin' ? ['admin', '123456'] : ['farmer', '123456'];
+      usernameInput.value = demo[0];
+      passwordInput.value = demo[1];
+      hideAlert();
+    });
+  }
+  applyPortal(portal, false);
+
+  /* ----------------------------- 登录后去向 ----------------------------- */
+  // 登录后去哪：管理员进管理端，养殖户进用户端；
+  // ?redirect= 优先，但只放行白名单页面，避免开放重定向
+  function targetAfterLogin(user) {
+    try {
+      const raw = new URLSearchParams(window.location.search).get('redirect') || '';
+      if (/^(index|screen|admin)\.html(\?[^#]*)?$/.test(raw)) return '/' + raw;
+    } catch (e) { /* ignore */ }
+    // 入口已经决定了去哪，不再根据角色猜
+    return PORTAL_META[portal].home;
+  }
+
   /* ----------------------------- 已有会话检查 ----------------------------- */
 
-  api.auth.me().then(function (user) {
-    if (user) {
-      window.location.replace('/');
-    }
-  }).catch(function () {
-    /* 未登录 / 后端未启动：留在登录页 */
-  });
+  // 刚点过退出（?logout=1）就不要再自动跳回去，避免"退不掉"的错觉
+  const justLoggedOut = /(^|[?&])logout=1(&|$)/.test(window.location.search);
+
+  if (!justLoggedOut) {
+    api.auth.me().then(function (user) {
+      if (!user) return;
+      // 当前登录的是养殖户，却要访问管理端页面（含大屏）：
+      // 停在登录页让他换账号，否则会和 screen.html 互相弹来弹去
+      const redirect = new URLSearchParams(window.location.search).get('redirect') || '';
+      const needAdmin = /^(admin|screen)\.html/.test(redirect);
+      if (needAdmin && user.role !== 'admin') {
+        applyPortal('admin', true);
+        showAlert('当前登录的是养殖户账号，请用管理员账号登录');
+        return;
+      }
+      window.location.replace(targetAfterLogin(user));
+    }).catch(function () {
+      /* 未登录 / 后端未启动：留在登录页 */
+    });
+  }
 
   /* ------------------------------- 表单状态 ------------------------------- */
 
@@ -153,7 +259,7 @@
         window.localStorage.setItem('aquaguard.displayName', user.displayName);
       }
     } catch (e) { /* 隐私模式下忽略 */ }
-    window.location.replace('/');
+    window.location.replace(targetAfterLogin(user));
   }
 
   /* -------------------------------- 登录提交 -------------------------------- */
@@ -183,7 +289,7 @@
     setBusy(submitBtn, true);
 
     try {
-      const user = await api.auth.login(username, password);
+      const user = await api.auth.login(username, password, portal);
 
       try {
         if (rememberInput.checked) {
@@ -195,9 +301,14 @@
 
       completeLogin(user, username);
     } catch (error) {
-      setBusy(submitBtn, false, '登录管理台');
+      setBusy(submitBtn, false, PORTAL_META[portal].submit);
       submitting = false;
-      showAlert(error && error.message ? error.message : '登录失败，请稍后重试');
+      const message = error && error.message ? error.message : '登录失败，请稍后重试';
+      // 自动填充很容易把旧密码带进来，这里给个针对性提示
+      const hint = message.indexOf('用户名或密码错误') >= 0
+        ? '。可点密码框右侧的眼睛图标核对实际输入，浏览器自动填充可能带了旧密码'
+        : '';
+      showAlert(message + hint);
       passwordInput.focus();
       passwordInput.select();
     }

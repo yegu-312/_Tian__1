@@ -33,7 +33,7 @@ public class AuthController {
 
     @PostMapping("/login")
     public Result<LoginVO> login(@Valid @RequestBody LoginDTO dto, HttpServletRequest request) {
-        LoginVO user = authService.login(dto.getUsername(), dto.getPassword());
+        LoginVO user = authService.login(dto.getUsername(), dto.getPassword(), dto.getPortal());
         startSession(request, user);
         return Result.success(user);
     }

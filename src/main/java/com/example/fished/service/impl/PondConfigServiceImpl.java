@@ -9,6 +9,7 @@ import com.example.fished.dto.PondConfigUpdateDTO;
 import com.example.fished.entity.PondConfig;
 import com.example.fished.mapper.PondConfigMapper;
 import com.example.fished.service.OperationLogService;
+import com.example.fished.service.PondAccessService;
 import com.example.fished.service.PondConfigService;
 import com.example.fished.service.SimReloadService;
 import com.example.fished.vo.PondConfigVO;
@@ -23,20 +24,28 @@ import org.springframework.stereotype.Service;
 public class PondConfigServiceImpl extends ServiceImpl<PondConfigMapper, PondConfig> implements PondConfigService {
    private final SimReloadService simReloadService;
    private final OperationLogService operationLogService;
+   private final PondAccessService accessService;
 
-   public PondConfigServiceImpl(SimReloadService simReloadService,OperationLogService operationLogService) {
+   public PondConfigServiceImpl(SimReloadService simReloadService,
+                                OperationLogService operationLogService,
+                                PondAccessService accessService) {
        this.simReloadService = simReloadService;
        this.operationLogService = operationLogService;
+       this.accessService = accessService;
    }
     @Override
     public PondConfigVO getConfig(Long pondId) {
-        return PondConfigVO.from(requireConfig(pondId));
+        // 跨用户访问直接拦掉，管理员不受限
+        return PondConfigVO.from(accessService.requireVisible(pondId));
     }
 
     @Override
     public PondConfigVO updateConfig(Long pondId, PondConfigUpdateDTO dto, String operator)
     {
-        PondConfig entity = requireConfig(pondId);
+        PondConfig entity = accessService.requireOwner(pondId);
+        if (entity.getLifecycle() != null && !"active".equals(entity.getLifecycle())) {
+            throw new BusinessException("该塘口当前为「" + lifecycleDesc(entity.getLifecycle()) + "」状态，暂不能修改参数");
+        }
         PondConfig before = new PondConfig();
         BeanUtils.copyProperties(entity, before);
 
@@ -50,6 +59,22 @@ public class PondConfigServiceImpl extends ServiceImpl<PondConfigMapper, PondCon
         entity.setConsumeCoefficient(dto.getConsumeCoefficient());
         entity.setAeratorRate(dto.getAeratorRate());
         entity.setAeratorPowerKw(dto.getAeratorPowerKw());
+
+        // 塘口档案：允许为空，前端按需填写
+        entity.setAddressRegion(dto.getAddressRegion());
+        entity.setAddressDetail(dto.getAddressDetail());
+        entity.setAreaMu(dto.getAreaMu());
+        entity.setAvgDepth(dto.getAvgDepth());
+        entity.setCultureMode(dto.getCultureMode());
+        entity.setWaterSource(dto.getWaterSource());
+        entity.setManager(dto.getManager());
+        entity.setSpecies(dto.getSpecies());
+        entity.setFrySource(dto.getFrySource());
+        entity.setFryCount(dto.getFryCount());
+        entity.setStockingDate(dto.getStockingDate());
+        entity.setStatus(dto.getStatus() == null || dto.getStatus().isBlank()
+                ? "在养" : dto.getStatus());
+
         updateById(entity);
         // //通知对应鱼塘的仿真引擎重新加载
         simReloadService.reload(pondId);
@@ -59,6 +84,17 @@ public class PondConfigServiceImpl extends ServiceImpl<PondConfigMapper, PondCon
 
         return PondConfigVO.from(entity);
     }
+    /** 生命周期中文名，用于提示 */
+    private static String lifecycleDesc(String code) {
+        return switch (code) {
+            case "draft" -> "审核中";
+            case "rejected" -> "已驳回";
+            case "dispose_pending" -> "弃置审核中";
+            case "closed" -> "已弃置";
+            default -> code;
+        };
+    }
+
     //记录操作日志（对比差异记日志）
     private static String diff(PondConfig before,
                                PondConfig after) {

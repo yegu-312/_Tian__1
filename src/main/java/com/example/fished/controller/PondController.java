@@ -1,6 +1,8 @@
 package com.example.fished.controller;
 
 import com.example.fished.common.Result;
+import com.example.fished.common.UserContext;
+import com.example.fished.service.PondAccessService;
 import com.example.fished.common.enums.OperationActionEnum;
 import com.example.fished.common.enums.OperationModuleEnum;
 import com.example.fished.dto.PondCreateDTO;
@@ -23,19 +25,29 @@ public class PondController {
     private final PondManager pondManager;
     private final OperationLogService operationLogService;
 
-    public PondController(PondManager pondManager, OperationLogService operationLogService) {
+    private final PondAccessService accessService;
+
+    public PondController(PondManager pondManager, OperationLogService operationLogService,
+                          PondAccessService accessService) {
         this.pondManager = pondManager;
         this.operationLogService = operationLogService;
+        this.accessService = accessService;
     }
 
     @GetMapping
     public Result<List<PondVO>> list() {
-        return Result.success(pondManager.listPonds());
+        // 养殖户只看自己的塘口，管理员看全部
+        List<PondVO> ponds = pondManager.listPonds().stream()
+                .filter(vo -> UserContext.isAdmin()
+                        || (vo.getOwnerId() != null && vo.getOwnerId().equals(UserContext.userId())))
+                .toList();
+        return Result.success(ponds);
     }
 
     @PostMapping
     public Result<PondVO> create(@Valid @RequestBody PondCreateDTO dto,
                                  @RequestHeader(value = "X-Operator", required = false) String operator) {
+        accessService.requireAdmin();
         PondVO created = pondManager.createPond(dto.getPondName());
         operationLogService.record(OperationModuleEnum.POND_CONFIG, OperationActionEnum.CREATE,
                 "新增鱼塘 #" + created.getId() + "（" + created.getPondName() + "）",

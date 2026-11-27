@@ -87,6 +87,11 @@ public class SimulationEngine {
         state.setPhValue(Physics.nextPh(state.getPhValue(),
                 Physics.naturalPh(state.getPondTime()), dtHours, phNoise));
 
+        // 氨氮：辅助水质指标，只影响展示与建议，不参与增氧决策
+        double ammoniaNoise = random.nextGaussian() * 0.002;
+        state.setAmmonia(Physics.nextAmmonia(state.getAmmonia(), temperature, nextDo,
+                dtHours, ammoniaNoise));
+
         Double predictedMin=null;
         int predictMinutes= strategyParams.predictMinutes();
         if(predictMinutes>0){
@@ -168,7 +173,7 @@ public class SimulationEngine {
                 new DoPoint(
                         state.getElapsedMinutes(),round2(state.getDoValue()),
                         round2(state.getTemperature()),state.isAeratorOn(),
-                        round2(state.getPhValue())),
+                        round2(state.getPhValue()), round3(state.getAmmonia())),
                         intervalMinutes);
     }
 
@@ -177,7 +182,7 @@ public class SimulationEngine {
                 state.getPondTime(),round2(state.getDoValue()),
                 round2(state.getTemperature()),state.isAeratorOn(),
                 state.isPaused(),state.getSpeed(),state.getElapsedMinutes(),
-                round2(state.getPhValue()));
+                round2(state.getPhValue()), round3(state.getAmmonia()));
     }
     public long getPondId() {
         return pondId;
@@ -355,6 +360,10 @@ public class SimulationEngine {
 
     private static double round2(double value) {
         return Math.round(value*100.0)/100.0;
+    }
+
+    private static double round3(double value) {
+        return Math.round(value*1000.0)/1000.0;
     }
 
 }

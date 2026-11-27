@@ -24,10 +24,16 @@ public class HistorySeriesVO {
 
     /** 单个绘图点。 */
     public record Point(LocalDateTime time, double doValue, double temperature,
-                        boolean aeratorOn, double ph) {
+                        boolean aeratorOn, double ph, double ammonia) {
         /** 兼容旧调用：没有 pH 数据时记为 0。 */
         public Point(LocalDateTime time, double doValue, double temperature, boolean aeratorOn) {
-            this(time, doValue, temperature, aeratorOn, 0);
+            this(time, doValue, temperature, aeratorOn, 0, 0);
+        }
+
+        /** 兼容旧调用：没有氨氮数据时记为 0。 */
+        public Point(LocalDateTime time, double doValue, double temperature,
+                     boolean aeratorOn, double ph) {
+            this(time, doValue, temperature, aeratorOn, ph, 0);
         }
     }
 

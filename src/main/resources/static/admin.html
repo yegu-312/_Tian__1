@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AquaGuard 管理端 · 养殖业务审核</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/admin.css?v=20261125-5">
+</head>
+<body>
+<div class="admin">
+  <aside class="side">
+    <div class="brand">
+      <span class="brand-mark">AQ</span>
+      <div>
+        <strong>AquaGuard</strong>
+        <small>管理端</small>
+      </div>
+    </div>
+    <nav class="menu">
+      <button class="menu-item active" data-view="overview">概览</button>
+      <button class="menu-item" data-screen="1">数据大屏</button>
+      <button class="menu-item" data-visitor="1">养殖端</button>
+      <button class="menu-item" data-view="monitor">全站监控</button>
+      <button class="menu-item" data-view="applies">待审申请 <span class="dot" id="applyDot" hidden></span></button>
+      <button class="menu-item" data-view="alerts">告警汇总</button>
+      <button class="menu-item" data-view="ponds">全部塘口</button>
+      <button class="menu-item" data-view="users">用户管理</button>
+      <button class="menu-item" data-view="notices">公告通知</button>
+      <button class="menu-item" data-view="settings">系统设置</button>
+      <button class="menu-item" data-view="logs">操作日志</button>
+    </nav>
+    <div class="side-foot">
+      <button class="side-link danger" id="logoutBtn" type="button">退出登录</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="pageTitle">运营概览</h1>
+        <p id="pageSub">全站塘口、审批与用户情况</p>
+      </div>
+      <div class="who">
+        <span id="whoName">--</span>
+        <span class="badge">管理员</span>
+      </div>
+    </header>
+
+    <section class="view active" id="view-overview">
+      <div class="stats" id="stats"></div>
+      <article class="card">
+        <div class="card-head">
+          <h2>审批流水</h2>
+          <span class="muted" id="applySub">最近 10 条</span>
+        </div>
+        <div id="recentApplies"><div class="empty">加载中…</div></div>
+      </article>
+    </section>
+
+    <section class="view" id="view-monitor">
+      <article class="card">
+        <div class="card-head">
+          <h2>全站实时状态</h2>
+          <span class="muted" id="monitorSub">--</span>
+        </div>
+        <div id="monitorTable"><div class="empty">加载中…</div></div>
+      </article>
+    </section>
+
+    <section class="view" id="view-applies">
+      <div class="tabs" id="applyTabs">
+        <button class="tab active" data-status="pending">待审核</button>
+        <button class="tab" data-status="approved">已通过</button>
+        <button class="tab" data-status="rejected">已驳回</button>
+      </div>
+      <div id="applyList"><div class="empty">加载中…</div></div>
+    </section>
+
+    <section class="view" id="view-alerts">
+      <div class="tabs" id="alertTabs">
+        <button class="tab active" data-level="">全部</button>
+        <button class="tab" data-level="warn">警告</button>
+        <button class="tab" data-level="urgent">紧急</button>
+      </div>
+      <article class="card">
+        <div class="card-head">
+          <h2>全站告警</h2>
+          <span class="muted" id="alertSub">--</span>
+        </div>
+        <div id="alertTable"><div class="empty">加载中…</div></div>
+      </article>
+    </section>
+
+    <section class="view" id="view-ponds">
+      <article class="card">
+        <div class="card-head">
+          <h2>全部塘口</h2>
+          <span class="muted" id="pondSub">--</span>
+        </div>
+        <div id="pondTable"><div class="empty">加载中…</div></div>
+      </article>
+    </section>
+
+    <section class="view" id="view-notices">
+      <article class="card">
+        <div class="card-head"><h2>发布公告</h2><span class="muted">发布后养殖端顶部会显示</span></div>
+        <div class="notice-form">
+          <input class="input" id="noticeTitle" maxlength="128" placeholder="公告标题，例如：本周六进行塘口设备巡检">
+          <textarea class="input" id="noticeContent" rows="2" maxlength="500" placeholder="补充说明（选填）"></textarea>
+          <div class="notice-form-foot">
+            <label class="switch-row">
+              <input type="checkbox" id="noticeWarn">
+              <span>标记为重要（红色）</span>
+            </label>
+            <button class="btn primary" id="publishNoticeBtn" type="button">发布公告</button>
+          </div>
+        </div>
+      </article>
+      <article class="card" style="margin-top:12px">
+        <div class="card-head"><h2>已发布公告</h2><span class="muted" id="noticeSub">--</span></div>
+        <div id="noticeTable"><div class="empty">加载中…</div></div>
+      </article>
+    </section>
+
+    <section class="view" id="view-settings">
+      <article class="card">
+        <div class="card-head"><h2>平台设置</h2><span class="muted">影响全站行为</span></div>
+        <div class="settings-row">
+          <div>
+            <strong>开放养殖户自助注册</strong>
+            <p class="muted">关闭后，登录页「立即注册」提交会被拒绝</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="setRegistration"><span></span></label>
+        </div>
+        <div class="settings-row">
+          <div>
+            <strong>历史采样保留天数</strong>
+            <p class="muted">超出保留期的采样会被自动清理</p>
+          </div>
+          <input class="input settings-input" id="setRetention" type="number" min="1" max="365">
+        </div>
+        <div class="settings-actions">
+          <span class="muted" id="settingsHint"></span>
+          <button class="btn primary" id="saveSettingsBtn" type="button">保存设置</button>
+        </div>
+      </article>
+    </section>
+
+    <section class="view" id="view-logs">
+      <article class="card">
+        <div class="card-head">
+          <h2>操作日志</h2>
+          <span class="muted" id="logSub">--</span>
+        </div>
+        <div id="logTable"><div class="empty">加载中…</div></div>
+      </article>
+    </section>
+
+    <section class="view" id="view-users">
+      <article class="card">
+        <div class="card-head">
+          <h2>用户账号</h2>
+          <span class="muted" id="userSub">--</span>
+        </div>
+        <div id="userTable"><div class="empty">加载中…</div></div>
+      </article>
+    </section>
+  </main>
+</div>
+
+<div class="screen-overlay" id="screenOverlay" hidden>
+  <div class="screen-bar">
+    <strong>全站数据大屏</strong>
+    <span class="muted">内嵌预览，关闭后回到管理端</span>
+    <button class="btn ghost sm" id="screenOpenTab" type="button">单独打开</button>
+    <button class="btn primary sm" id="screenClose" type="button">关闭</button>
+  </div>
+  <iframe id="screenFrame" title="全站数据大屏"></iframe>
+</div>
+
+<div class="modal-mask" id="pondMask" hidden>
+  <div class="modal modal-wide">
+    <h3 id="pondDetailName">塘口详情</h3>
+    <p class="muted" id="pondDetailMeta">--</p>
+    <div class="pond-detail-body" id="pondDetailBody"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="pondDetailClose" type="button">关闭</button>
+      <button class="btn primary" id="pondDetailOpen" type="button">在养殖端查看 ↗</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="ackMask" hidden>
+  <div class="modal">
+    <h3>告警已确认</h3>
+    <p class="modal-text" id="ackText">要继续查看这条告警对应的塘口吗？</p>
+    <div class="modal-actions">
+      <button class="btn ghost" id="ackLater" type="button">稍后再说</button>
+      <button class="btn primary" id="ackView" type="button">查看塘口</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="userMask" hidden>
+  <div class="modal modal-wide">
+    <h3 id="userDetailName">用户详情</h3>
+    <p class="muted" id="userDetailMeta">--</p>
+    <div class="user-detail-grid">
+      <div>
+        <h4 class="mini-title">名下塘口</h4>
+        <div id="userDetailPonds" class="mini-body">--</div>
+      </div>
+      <div>
+        <h4 class="mini-title">审批记录</h4>
+        <div id="userDetailApplies" class="mini-body">--</div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="userDetailClose" type="button">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 驳回弹窗 -->
+<div class="modal-mask" id="rejectMask" hidden>
+  <div class="modal">
+    <h3>驳回申请</h3>
+    <p class="muted" id="rejectTarget">--</p>
+    <textarea id="rejectNote" rows="4" placeholder="请填写驳回原因，例如：面积与备案不符 / 水源信息缺失"></textarea>
+    <div class="modal-actions">
+      <button class="btn ghost" id="rejectCancel" type="button">取消</button>
+      <button class="btn danger" id="rejectConfirm" type="button">确认驳回</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script src="assets/admin.js?v=20261128-1"></script>
+</body>
+</html>

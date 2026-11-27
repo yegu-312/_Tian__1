@@ -23,6 +23,13 @@ target/
 /config/application.properties
 src/main/resources/application-local.properties
 
+### 本地运行 / 调试产物（不提交）###
+.hs_err_pid*.log
+hs_err_pid*.log
+*.log
+/.c
+/.run.log
+
 ### NetBeans ###
 /nbproject/private/
 /nbbuild/

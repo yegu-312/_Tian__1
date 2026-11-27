@@ -14,4 +14,7 @@ public class LoginDTO {
     @NotBlank(message = "密码不能为空")
     @Size(max = 64, message = "密码最多 64 个字符")
     private String password;
+
+    /** 登录入口：user 用户端 / admin 管理端，不传则不校验角色 */
+    private String portal;
 }

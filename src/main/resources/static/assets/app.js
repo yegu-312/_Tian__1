@@ -11,19 +11,20 @@
   const esc = ui.esc;
   const icon = ui.icon;
 
-  const BUILD = 'b20261117-18';
+  const BUILD = 'b20261126-9';
 
   const ROUTES = {
     overview: { label: '实时监控', title: '鱼塘运行总览', sub: '溶氧、水温与增氧机的实时状态' },
     clock: { label: '鱼塘时钟', title: '鱼塘时钟', sub: '暂停、继续、倍速与时间跳转' },
     pond: { label: '水体参数', title: '水体参数', sub: '水体模型的产氧、耗氧与温度参数' },
     aerator: { label: '增氧策略', title: '增氧策略', sub: '自动阈值控制与手动增氧开关' },
+    'pond-profile': { label: '塘口档案', title: '塘口档案', sub: '记录这口塘的位置、面积与养殖情况' },
+    'pond-apply': { label: '建塘申请', title: '新建塘口申请', sub: '填写档案与参数后提交审核' },
     ponds: { label: '鱼塘管理', title: '鱼塘管理', sub: '新增鱼塘并在多塘之间切换、对比' },
     electricity: { label: '电价管理', title: '电价管理', sub: '峰平谷时段必须完整覆盖 0 - 24 点' },
     history: { label: '历史记录', title: '历史记录', sub: '按鱼塘时间回看溶氧、水温与增氧机状态' },
     'metric-do': { label: '溶氧分析', title: '溶氧分析', sub: '单指标走势、分布与逐段明细' },
-    'metric-temp': { label: '水温分析', title: '水温分析', sub: '单指标走势、分布与逐段明细' },
-    'metric-ph': { label: 'pH 分析', title: 'pH 分析', sub: '单指标走势、分布与逐段明细' },
+    water: { label: '水质检测', title: '水质检测', sub: '溶氧、水温、pH、氨氮四项核心指标' },
     alerts: { label: '告警中心', title: '告警中心', sub: '查看告警等级并确认处理' },
     logs: { label: '系统日志', title: '系统日志', sub: '人的操作记录与增氧机的动作记录' },
     settings: { label: '系统设置', title: '系统设置', sub: '计算步长、账号安全与系统重置' }
@@ -44,6 +45,10 @@
     realtime: null,
     strategy: null,
     pondConfig: null,
+    /** 新建鱼塘后待填参数的鱼塘 ID；此时水体参数页留空显示 */
+    pondDraftId: null,
+    /** 用户是否手动切换过塘口：切过就不再自动纠正 */
+    pondPicked: false,
     electricity: null,
     electricityCost: null,
     settings: null,
@@ -72,6 +77,16 @@
       route: '',
       preset: '24h',
       mode: 'line',
+      page: 1,
+      data: null,
+      requestId: 0,
+      autoRetry: 0,
+      cache: {}
+    },
+    water: {
+      preset: '24h',
+      /** 三张图各自独立的形态：temp / ph / ammonia -> line|bar|scatter */
+      modes: { temp: 'line', ph: 'line', ammonia: 'line' },
       page: 1,
       data: null,
       requestId: 0,
@@ -179,12 +194,27 @@
       return;
     }
 
+    // 管理员可以免密进入用户端查看数据（只读），不再强制跳回管理端
     state.user = user;
     state.operator = window.Aqua.setOperator(user.username);
     applySignedInUser(user);
     bindLogout();
 
     await loadPonds();
+
+    // 管理端点「在用户端查看」时带的 ?pondId=
+    const deepPond = Number(new URLSearchParams(window.location.search).get('pondId'));
+    if (deepPond && pondById(deepPond) && deepPond !== Number(state.activePondId)) {
+      state.pondPicked = true;
+      state.activePondId = deepPond;
+      persistPondId(POND_KEY, deepPond);
+      resetPondCaches();
+      renderPondControls();
+    }
+
+    loadNoticeBanner();
+    applyBrandMode();
+    renderReadonlyBanner();
     bindShell();
     initAssistant();
     buildOverview();
@@ -229,18 +259,19 @@
 
   function applySignedInUser(user) {
     const buildTag = document.querySelector('.version');
-    if (buildTag) buildTag.textContent = 'AquaGuard v1.18 · ' + BUILD;
+    if (buildTag) buildTag.textContent = 'AquaGuard v1.19 · ' + BUILD;
     const buildPill = document.getElementById('buildPill');
     if (buildPill) {
       buildPill.textContent = BUILD;
       buildPill.title = '前端构建版本 ' + BUILD;
     }
-    const name = user.displayName || user.username || '用户';
-    const role = user.role === 'admin' ? '管理员' : user.role === 'operator' ? '操作员' : (user.role || '');
+    // 用户端是养殖户的工作台：管理员进来只可能是查看，不要显示成"系统管理员",  容易让人以为登错端
+    const isAdmin = user.role === 'admin';
+    const name = isAdmin ? '管理员' : (user.displayName || user.username || '用户');
+    const roleText = isAdmin ? '只读查看' : '养殖户';
     setText('currentUserName', name);
-    setText('currentUserRole',
-      [user.username, role].filter(Boolean).join(' · ') || '已登录');
-    setText('userAvatar', String(name).trim().slice(0, 1).toUpperCase() || 'A');
+    setText('currentUserRole', isAdmin ? roleText : [user.username, roleText].filter(Boolean).join(' · '));
+    setText('userAvatar', isAdmin ? '管' : (String(name).trim().slice(0, 1).toUpperCase() || 'A'));
   }
 
   function bindLogout() {
@@ -257,11 +288,14 @@
       btn.disabled = true;
       try {
         await api.auth.logout();
+        // 再确认一次：会话要是没清干净，退出后会“一输网址又进去了”
+        const still = await api.auth.me().catch(function () { return null; });
+        if (still) await api.auth.logout();
       } catch (error) {
         /* 会话可能已失效，直接回登录页 */
       }
       try { window.localStorage.removeItem('aquaguard.operator'); } catch (e) { /* ignore */ }
-      window.location.replace('/login.html');
+      window.location.replace('/login.html?logout=1');
     });
   }
 
@@ -399,15 +433,29 @@
   }
 
   function ensureActivePond() {
+    const runnable = state.ponds
+      .filter(function (pond) { return !pond.lifecycle || pond.lifecycle === 'active'; })
+      .map(function (pond) { return Number(pond.id); });
     const ids = state.ponds.map(function (pond) { return Number(pond.id); });
     let active = storedPondId(POND_KEY);
-    if (ids.indexOf(active) < 0) active = ids.length ? ids[0] : null;
+    // 首次加载时若上次停在“审核中/已弃置”的塘口，自动切到有引擎的塘口；
+    // 用户手动切换过就不再干预
+    if (!state.pondPicked && ids.indexOf(active) >= 0 && runnable.length && runnable.indexOf(active) < 0) {
+      active = runnable[0];
+    }
+    if (ids.indexOf(active) < 0) {
+      // 优先停在可运行的塘口上，避免默认选中“审核中/已弃置”的塘口
+      active = runnable.length ? runnable[0] : (ids.length ? ids[0] : null);
+    }
     state.activePondId = active;
     persistPondId(POND_KEY, active);
 
     const others = ids.filter(function (id) { return id !== active; });
+    const runnableOthers = others.filter(function (id) { return runnable.indexOf(id) >= 0; });
     let compare = storedPondId(COMPARE_KEY);
-    if (others.indexOf(compare) < 0) compare = others.length ? others[0] : null;
+    if (others.indexOf(compare) < 0 || (!state.pondPicked && runnableOthers.indexOf(compare) < 0)) {
+      compare = runnableOthers.length ? runnableOthers[0] : (others.length ? others[0] : null);
+    }
     state.comparePondId = compare;
     persistPondId(COMPARE_KEY, compare);
   }
@@ -417,7 +465,8 @@
 
     const optionsHtml = state.ponds.length
       ? state.ponds.map(function (pond) {
-          return option(pond.id, pondLabel(pond), Number(pond.id) === Number(state.activePondId));
+          const tag = pond.lifecycle && pond.lifecycle !== 'active' ? '（' + lifecycleLabel(pond.lifecycle) + '）' : '';
+          return option(pond.id, pondLabel(pond) + tag, Number(pond.id) === Number(state.activePondId));
         }).join('')
       : '<option value="">暂无鱼塘</option>';
     const select = el('pondSelect');
@@ -440,6 +489,79 @@
     if (badge) badge.hidden = state.ponds.length <= 0;
 
     updateCompareSelector();
+  }
+
+  /** 管理员从管理端点「在用户端查看」进来时，把这里当作"访客视图"，点品牌可回管理端 */
+  function applyBrandMode() {
+    const sub = el('brandSub');
+    const brand = document.querySelector('.brand');
+    const isAdmin = state.user && state.user.role === 'admin';
+    if (sub) sub.textContent = isAdmin ? '养殖端 · 只读' : '养殖端';
+    if (!brand) return;
+    brand.classList.toggle('brand-link', !!isAdmin);
+    brand.title = isAdmin ? '点击返回管理端' : '';
+    if (isAdmin && !brand.dataset.bound) {
+      brand.dataset.bound = '1';
+      brand.addEventListener('click', function () { window.location.href = 'admin.html'; });
+    }
+  }
+
+  /** 管理员查看养殖户塘口时为只读：能看不能改 */
+  function isReadonly() {
+    const pond = pondById(state.activePondId);
+    if (!state.user || state.user.role !== 'admin' || !pond) return false;
+    return pond.ownerId != null && String(pond.ownerId) !== String(state.user.id);
+  }
+
+  function renderReadonlyBanner() {
+    const pages = el('pages');
+    if (!pages) return;
+    const existing = document.getElementById('readonlyBanner');
+    if (!isReadonly()) {
+      if (existing) existing.remove();
+      // 回到自己塘口时把身份栏还原成正常显示
+      if (state.user) applySignedInUser(state.user);
+      return;
+    }
+    if (existing) return;
+
+    // 身份栏也要标明"这是管理员视角"，否则看起来像管理员在用用户端
+    const roleEl = el('currentUserRole');
+    if (roleEl) roleEl.textContent = '只读查看';
+
+    const banner = document.createElement('div');
+    banner.id = 'readonlyBanner';
+    banner.className = 'notice-banner';
+    banner.innerHTML = '<div><strong>只读模式</strong>' +
+      '<p>你正在查看养殖户的塘口，数据可以看，但参数、策略和增氧机都不能改。</p></div>';
+    pages.insertBefore(banner, pages.firstChild);
+  }
+
+  /** 顶部公告横幅：只显示最新一条，关掉后按 id 记住 */
+  async function loadNoticeBanner() {
+    const pages = el('pages');
+    if (!pages) return;
+    let list = [];
+    try {
+      list = await api.notices.active();
+    } catch (error) {
+      return;
+    }
+    if (!Array.isArray(list) || !list.length) return;
+    const notice = list[0];
+    const dismissed = window.localStorage.getItem('aquaguard.noticeDismissed');
+    if (dismissed && Number(dismissed) === Number(notice.id)) return;
+
+    const banner = document.createElement('div');
+    banner.className = 'notice-banner' + (notice.level === 'warn' ? ' warn' : '');
+    banner.innerHTML = '<div><strong>' + esc(notice.title) + '</strong>' +
+      (notice.content ? '<p>' + esc(notice.content) + '</p>' : '') + '</div>' +
+      '<button class="notice-close" type="button" aria-label="关闭">×</button>';
+    banner.querySelector('.notice-close').addEventListener('click', function () {
+      try { window.localStorage.setItem('aquaguard.noticeDismissed', String(notice.id)); } catch (e) { /* ignore */ }
+      banner.remove();
+    });
+    pages.insertBefore(banner, pages.firstChild);
   }
 
   async function loadPonds() {
@@ -472,6 +594,7 @@
   function selectPond(id) {
     const target = Number(id);
     if (!pondById(target) || target === Number(state.activePondId)) return;
+    state.pondPicked = true;
 
     state.activePondId = target;
     persistPondId(POND_KEY, target);
@@ -483,7 +606,16 @@
     resetPondCaches();
     renderPondControls();
     ui.toast('已切换到「' + pondLabel(pondById(target)) + '」', 'info');
+    renderReadonlyBanner();
     handleRoute();
+  }
+
+  /** 塘口生命周期中文，用于下拉标注 */
+  function lifecycleLabel(code) {
+    const map = {
+      draft: '审核中', rejected: '已驳回', dispose_pending: '弃置审核中', closed: '已弃置'
+    };
+    return map[code] || '';
   }
 
   function compareCandidates() {
@@ -518,7 +650,8 @@
     ensureComparePond();
     select.disabled = false;
     select.innerHTML = candidates.map(function (pond) {
-      return option(pond.id, pondLabel(pond), Number(pond.id) === Number(state.comparePondId));
+      const tag = pond.lifecycle && pond.lifecycle !== 'active' ? '（' + lifecycleLabel(pond.lifecycle) + '）' : '';
+      return option(pond.id, pondLabel(pond) + tag, Number(pond.id) === Number(state.comparePondId));
     }).join('');
   }
 
@@ -535,6 +668,13 @@
     if (state.route !== 'overview') return;
     updateCompareSelector();
     if (ensureComparePond() === null) {
+      state.compareData = [];
+      updateCompare();
+      return;
+    }
+    // 对比塘口还没启用（审核中/已弃置）时没有仿真数据，不去请求
+    const comparePond = pondById(state.comparePondId);
+    if (!comparePond || (comparePond.lifecycle && comparePond.lifecycle !== 'active')) {
       state.compareData = [];
       updateCompare();
       return;
@@ -608,6 +748,17 @@
     } else {
       setText('compareDelta', '等待两塘数据…');
     }
+
+    // 对比塘口没有引擎时，说明它为什么没数据，而不是一直转"等待"
+    const comparePond = pondById(state.comparePondId);
+    const emptyB = el('compareEmptyB');
+    if (emptyB && comparePond && comparePond.lifecycle && comparePond.lifecycle !== 'active') {
+      emptyB.textContent = comparePond.lifecycle === 'closed'
+        ? '该塘口已弃置，没有运行数据'
+        : '该塘口尚未启用，暂无数据';
+    } else if (emptyB) {
+      emptyB.textContent = '等待对比数据…';
+    }
   }
 
   /* ------------------------------- 路由 ------------------------------- */
@@ -620,6 +771,12 @@
   function handleRoute() {
     const route = routeFromHash();
     state.route = route;
+
+    // 旧地址（比如已下线的 #/metric-temp）回落到总览时，顺手把 hash 也纠正过来
+    const rawHash = (window.location.hash || '').replace(/^#\/?/, '');
+    if (rawHash && rawHash !== route) {
+      try { history.replaceState(null, '', '#/' + route); } catch (error) { /* ignore */ }
+    }
 
     document.querySelectorAll('.view').forEach(function (view) {
       view.classList.toggle('active', view.dataset.view === route);
@@ -656,6 +813,12 @@
       case 'pond':
         loadPondView();
         break;
+      case 'pond-profile':
+        loadPondProfileView();
+        break;
+      case 'pond-apply':
+        loadPondApplyView();
+        break;
       case 'aerator':
         loadAeratorView();
         break;
@@ -669,9 +832,10 @@
         loadHistoryView();
         break;
       case 'metric-do':
-      case 'metric-temp':
-      case 'metric-ph':
         loadMetricView(route);
+        break;
+      case 'water':
+        loadWaterView();
         break;
       case 'alerts':
         loadAlertsView();
@@ -703,7 +867,17 @@
     pollRealtime();
   }
 
+  /** 只有「在养」的塘口才有仿真引擎，其他状态直接跳过轮询 */
+  function activePondRunnable() {
+    const pond = pondById(state.activePondId);
+    return !!pond && (!pond.lifecycle || pond.lifecycle === 'active');
+  }
+
   async function pollRealtime() {
+    if (!activePondRunnable()) {
+      state.realtime = null;
+      return;
+    }
     if (state.pollInFlight) return;
     state.pollInFlight = true;
     try {
@@ -1421,6 +1595,11 @@
       const fallback = kind ? realtimeMetricData(kind) : null;
       if (fallback) renderMetricData(kind, fallback);
     }
+    // 水质检测页同理：接口慢时先用实时点渲染
+    if (state.route === 'water' && !state.water.data) {
+      const live = realtimeWaterData();
+      if (live) renderWaterData(live);
+    }
     updateQuickClock(data);
     updateQuickAerator(data);
     updatePriceQuick(data.pondTime);
@@ -1968,15 +2147,32 @@
     if (pond) pond.pondName = config.pondName;
   }
 
+  /** 新建鱼塘后的首次配置：水体参数页留空，由用户填写 */
+  function isPondDraft() {
+    return state.pondDraftId != null && Number(state.pondDraftId) === Number(state.activePondId);
+  }
+
   function pondTemplate(config) {
-    function fieldNumber(id, label, value, min, max, step, hint) {
+    function fieldNumber(id, label, value, min, max, step, hint, placeholder, archive) {
+      const draft = isPondDraft();
+      const ph = placeholder || ('标准 ' + value);
       return '<div class="field">' +
         '<label for="' + id + '">' + esc(label) + '</label>' +
         '<input class="input" id="' + id + '" name="' + id + '" type="number" min="' + min + '" max="' + max +
-          '" step="' + step + '" value="' + esc(value) + '">' +
+          '" step="' + step + '"' +
+          (draft
+            ? ' value="" placeholder="' + esc(ph) + '"' + (archive ? '' : ' data-default="' + esc(value) + '"')
+            : ' value="' + esc(value) + '"') +
+          '>' +
         (hint ? '<span class="field-hint">' + esc(hint) + '</span>' : '') +
       '</div>';
     }
+
+    const locked = config.lifecycle && config.lifecycle !== 'active';
+    const lockedText = config.lifecycle === 'draft' ? '审核中'
+      : config.lifecycle === 'rejected' ? '已被驳回'
+      : config.lifecycle === 'dispose_pending' ? '弃置审核中'
+      : config.lifecycle === 'closed' ? '已弃置' : '不可用';
 
     return '<div class="page-head">' +
         '<div>' +
@@ -1990,6 +2186,10 @@
       '</div>' +
       '<div class="two-col">' +
         '<article class="card">' +
+          (locked
+            ? '<div class="apply-lock-hint">该塘口当前为「' + esc(lockedText) + '」状态，暂不能修改参数' +
+              (config.lifecycle === 'draft' ? '，请等待管理员审核。' : '。') + '</div>'
+            : '') +
           '<form id="pondForm" novalidate>' +
             '<div class="form-grid">' +
               '<div class="field" style="grid-column:1 / -1">' +
@@ -2016,15 +2216,16 @@
                 0.01, 100, 0.01, '用于电费估算，不影响溶氧计算') +
             '</div>' +
             '<div class="form-actions">' +
-              '<button class="btn ghost" type="button" id="pondResetBtn">还原</button>' +
-              '<button class="btn primary" type="submit">保存参数</button>' +
+              (isPondDraft()
+                ? '<button class="btn soft" type="button" id="pondFillDefaultBtn">填入标准参数</button>'
+                : '<button class="btn ghost" type="button" id="pondResetBtn">还原</button>') +
+              '<button class="btn primary" type="submit"' + (locked || isReadonly() ? ' disabled' : '') + '>保存参数</button>' +
             '</div>' +
           '</form>' +
         '</article>' +
         '<aside class="side-col">' +
           '<article class="card info-card">' +
             '<h3>模型速览</h3>' +
-            '<p>这是用于练手的简化水体，不追求真实物理公式：光照决定产氧，水温决定耗氧速度，增氧机只在缺氧时起作用。</p>' +
             '<ul class="info-list">' +
               '<li><span>当前水温</span><strong id="pondCurrentTemp">--</strong></li>' +
               '<li><span>饱和溶氧</span><strong id="pondSat">--</strong></li>' +
@@ -2070,6 +2271,15 @@
       });
     }
 
+    const fillDefaultBtn = el('pondFillDefaultBtn');
+    if (fillDefaultBtn) {
+      fillDefaultBtn.addEventListener('click', function () {
+        fillPondForm(form, config);
+        syncAmplitude();
+        ui.toast('已填入标准参数，可继续微调后保存', 'info');
+      });
+    }
+
     document.querySelectorAll('#view-pond [data-preset]').forEach(function (button) {
       button.addEventListener('click', function () {
         const preset = POND_PRESETS[button.dataset.preset];
@@ -2085,6 +2295,26 @@
 
     form.addEventListener('submit', function (event) {
       event.preventDefault();
+      const readText = function (name) {
+        const input = form.elements.namedItem(name);
+        const value = input ? String(input.value || '').trim() : '';
+        return value === '' ? null : value;
+      };
+      const readNumber = function (name) {
+        const value = readText(name);
+        return value === null ? null : Number(value);
+      };
+
+      if (isPondDraft()) {
+        const empty = Array.from(form.querySelectorAll('[data-default]')).filter(function (input) {
+          return String(input.value || '').trim() === '';
+        });
+        if (empty.length) {
+          ui.toast('还有 ' + empty.length + ' 项水体参数没填，可点「填入标准参数」快速补齐', 'warn', '请填写完整');
+          empty[0].focus();
+          return;
+        }
+      }
       const submitBtn = form.querySelector('button[type="submit"]');
       busy(submitBtn, async function () {
         const payload = {
@@ -2109,9 +2339,11 @@
         try {
           const updated = await api.pond.update(payload, state.activePondId);
           state.pondConfig = updated;
+          state.pondDraftId = null;
           applyPondIdentity(updated);
           updatePondInfo();
           ui.toast('水体参数已保存，引擎已热更新', 'success');
+          await loadPondView();
           pollRealtime();
         } catch (error) {
           ui.toast(errorMessage(error), 'error', '保存失败');
@@ -2207,6 +2439,498 @@
       setText('pondModeDesc', state.pondConfig.temperatureModeDesc || state.pondConfig.temperatureMode || '--');
       setText('pondRange', fmt.num(state.pondConfig.doMin, 1) + ' - ' + fmt.num(state.pondConfig.doMax, 1) + ' mg/L');
     }
+  }
+
+  /* ------------------------------ 建塘申请页 ------------------------------ */
+
+  const APPLY_DEFAULTS = {
+    temperatureMode: 'diurnal',
+    baseTemperature: 25,
+    dailyAmplitude: 2,
+    doMin: 3,
+    doMax: 12,
+    produceCoefficient: 0.6,
+    consumeCoefficient: 0.09,
+    aeratorRate: 1.2,
+    aeratorPowerKw: 1.5
+  };
+
+  function pondApplyTemplate() {
+    const d = APPLY_DEFAULTS;
+    const text = function (id, label, placeholder, hint, full) {
+      return '<div class="field"' + (full ? ' style="grid-column:1 / -1"' : '') + '>' +
+        '<label for="' + id + '">' + esc(label) + '</label>' +
+        '<input class="input" id="' + id + '" name="' + id + '" maxlength="128" placeholder="' + esc(placeholder || '') + '">' +
+        (hint ? '<span class="field-hint">' + esc(hint) + '</span>' : '') +
+      '</div>';
+    };
+    const num = function (id, label, value, min, max, step, hint, placeholder, def) {
+      return '<div class="field">' +
+        '<label for="' + id + '">' + esc(label) + '</label>' +
+        '<input class="input" id="' + id + '" name="' + id + '" type="number" min="' + min + '" max="' + max +
+          '" step="' + step + '" value="" placeholder="' + esc(placeholder || '') + '"' +
+          (def == null ? '' : ' data-default="' + def + '"') + '>' +
+        (hint ? '<span class="field-hint">' + esc(hint) + '</span>' : '') +
+      '</div>';
+    };
+    const choice = function (id, label, options, hint) {
+      return '<div class="field">' +
+        '<label for="' + id + '">' + esc(label) + '</label>' +
+        '<select class="input" id="' + id + '" name="' + id + '">' +
+          '<option value="">请选择</option>' +
+          options.map(function (o) { return option(o.value, o.label, false); }).join('') +
+        '</select>' +
+        (hint ? '<span class="field-hint">' + esc(hint) + '</span>' : '') +
+      '</div>';
+    };
+    const date = function (id, label, hint) {
+      return '<div class="field">' +
+        '<label for="' + id + '">' + esc(label) + '</label>' +
+        '<input class="input" id="' + id + '" name="' + id + '" type="date">' +
+        (hint ? '<span class="field-hint">' + esc(hint) + '</span>' : '') +
+      '</div>';
+    };
+
+    return '<div class="page-head">' +
+        '<div>' +
+          '<p class="eyebrow">鱼塘管理 · 建塘申请</p>' +
+          '<h1>新建塘口申请</h1>' +
+          '<p class="page-sub">填写塘口档案与水体参数后提交，管理员审核通过后塘口才会启用。</p>' +
+        '</div>' +
+        '<div class="page-actions">' +
+          '<button class="btn ghost" id="applyCancel" type="button">返回</button>' +
+        '</div>' +
+      '</div>' +
+      '<article class="card">' +
+        '<form id="pondApplyForm" novalidate>' +
+          '<div class="form-section"><span>塘口档案</span><em>这口塘在哪、多大、养什么</em></div>' +
+          '<div class="form-grid">' +
+            '<div class="field" style="grid-column:1 / -1">' +
+              '<label for="applyName">鱼塘名称</label>' +
+              '<input class="input" id="applyName" name="applyName" maxlength="64" placeholder="例如：张建国三号塘">' +
+              '<span class="field-hint">不能与已有塘口重名</span>' +
+            '</div>' +
+            text('addressRegion', '地址（省市区）', '江西省南昌市青山湖区', '填到区县即可') +
+            text('addressDetail', '详细地址', '如：蒋巷镇三洞村 12 号塘') +
+            num('areaMu', '水面面积（亩）', null, 0.1, 100000, 0.1, '用于估算放养密度与电费', '如 10') +
+            num('avgDepth', '平均水深（米）', null, 0.1, 100, 0.1, '影响水体总量与缓冲能力', '如 2.0') +
+            choice('cultureMode', '养殖模式', CULTURE_MODES, '决定增氧策略的默认取值') +
+            choice('waterSource', '水源', WATER_SOURCES) +
+            text('manager', '责任人', '如：张师傅') +
+            text('species', '养殖品种', '如：草鱼、鲫鱼、南美白对虾') +
+            text('frySource', '苗种来源', '如：省级良种场 / 自繁') +
+            num('fryCount', '放养数量（尾）', null, 0, 10000000, 1, '与面积一起算放养密度', '如 5000') +
+            date('stockingDate', '放养日期', '用于推算养殖周期') +
+          '</div>' +
+          '<div class="form-section"><span>水体模型参数</span><em>不确定就点「填入标准参数」</em></div>' +
+          '<div class="form-grid">' +
+            '<div class="field">' +
+              '<label for="temperatureMode">温度模式</label>' +
+              '<select class="input" id="temperatureMode" name="temperatureMode">' +
+                option('diurnal', '日内曲线（余弦昼夜温差）', true) +
+                option('fixed', '固定值（不随昼夜变化）', false) +
+              '</select>' +
+              '<span class="field-hint">日内曲线在 15:00 达到最高温。</span>' +
+            '</div>' +
+            num('baseTemperature', '基准温度（℃）', d.baseTemperature, 0, 45, 0.1, '允许 0 - 45 ℃', '标准 ' + d.baseTemperature, d.baseTemperature) +
+            num('dailyAmplitude', '昼夜温差振幅（℃）', d.dailyAmplitude, 0, 15, 0.1, '固定模式下不生效', '标准 ' + d.dailyAmplitude, d.dailyAmplitude) +
+            num('doMin', '溶氧量程下限（mg/L）', d.doMin, 0, 20, 0.1, '参考范围，不是告警阈值', '标准 ' + d.doMin, d.doMin) +
+            num('doMax', '溶氧量程上限（mg/L）', d.doMax, 0, 30, 0.1, '必须大于量程下限', '标准 ' + d.doMax, d.doMax) +
+            num('produceCoefficient', '产氧系数', d.produceCoefficient, 0, 5, 0.01, '白天产氧强度，0 - 5', '标准 ' + d.produceCoefficient, d.produceCoefficient) +
+            num('consumeCoefficient', '耗氧系数', d.consumeCoefficient, 0, 5, 0.01, '温度越高耗氧越快，0 - 5', '标准 ' + d.consumeCoefficient, d.consumeCoefficient) +
+            num('aeratorRate', '增氧速率', d.aeratorRate, 0, 10, 0.01, '增氧机满负荷补氧强度，0 - 10', '标准 ' + d.aeratorRate, d.aeratorRate) +
+            num('aeratorPowerKw', '增氧机功率（kW）', d.aeratorPowerKw, 0.01, 100, 0.01, '用于电费估算', '标准 ' + d.aeratorPowerKw, d.aeratorPowerKw) +
+          '</div>' +
+          '<div class="field" style="margin-top:12px">' +
+            '<label for="applyReason">申请说明</label>' +
+            '<textarea class="input" id="applyReason" name="applyReason" rows="3" maxlength="200" ' +
+              'placeholder="例如：新承包塘口，已签承包合同，申请建档"></textarea>' +
+            '<span class="field-hint">选填，方便管理员了解情况</span>' +
+          '</div>' +
+          '<div class="form-actions">' +
+            '<button class="btn soft" type="button" id="applyFillDefault">填入标准参数</button>' +
+            '<button class="btn primary" type="submit">提交审核</button>' +
+          '</div>' +
+        '</form>' +
+      '</article>';
+  }
+
+  async function loadPondApplyView() {
+    const view = el('view-pond-apply');
+    if (!view) return;
+    view.innerHTML = pondApplyTemplate();
+    bindPondApplyView();
+  }
+
+  function bindPondApplyView() {
+    const form = el('pondApplyForm');
+    if (!form) return;
+    const back = el('applyCancel');
+    if (back) back.addEventListener('click', function () { window.location.hash = '#/ponds'; });
+
+    const fill = el('applyFillDefault');
+    if (fill) {
+      fill.addEventListener('click', function () {
+        form.querySelectorAll('[data-default]').forEach(function (input) {
+          input.value = input.dataset.default;
+        });
+        ui.toast('已填入标准参数，可继续调整', 'info');
+      });
+    }
+
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      const read = function (name) {
+        const input = form.elements.namedItem(name);
+        const value = input ? String(input.value || '').trim() : '';
+        return value === '' ? null : value;
+      };
+      const readNum = function (name) {
+        const value = read(name);
+        return value === null ? null : Number(value);
+      };
+
+      const missing = [];
+      if (!read('applyName')) missing.push('鱼塘名称');
+      if (!read('addressRegion')) missing.push('地址（省市区）');
+      if (!read('species')) missing.push('养殖品种');
+      if (readNum('areaMu') == null) missing.push('水面面积');
+      if (missing.length) {
+        ui.toast('还差：' + missing.join('、'), 'warn', '请先补全');
+        return;
+      }
+      const emptyPhysics = Array.from(form.querySelectorAll('[data-default]')).filter(function (input) {
+        return String(input.value || '').trim() === '';
+      });
+      if (emptyPhysics.length) {
+        ui.toast('还有 ' + emptyPhysics.length + ' 项水体参数没填，可点「填入标准参数」', 'warn', '请填写完整');
+        emptyPhysics[0].focus();
+        return;
+      }
+
+      const payload = {
+        pondName: read('applyName'),
+        temperatureMode: read('temperatureMode') || 'diurnal',
+        baseTemperature: readNum('baseTemperature'),
+        dailyAmplitude: readNum('dailyAmplitude'),
+        doMin: readNum('doMin'),
+        doMax: readNum('doMax'),
+        produceCoefficient: readNum('produceCoefficient'),
+        consumeCoefficient: readNum('consumeCoefficient'),
+        aeratorRate: readNum('aeratorRate'),
+        aeratorPowerKw: readNum('aeratorPowerKw'),
+        addressRegion: read('addressRegion'),
+        addressDetail: read('addressDetail'),
+        areaMu: readNum('areaMu'),
+        avgDepth: readNum('avgDepth'),
+        cultureMode: read('cultureMode'),
+        waterSource: read('waterSource'),
+        manager: read('manager'),
+        species: read('species'),
+        frySource: read('frySource'),
+        fryCount: readNum('fryCount'),
+        stockingDate: read('stockingDate'),
+        reason: read('applyReason')
+      };
+
+      const submitBtn = form.querySelector('button[type="submit"]');
+      busy(submitBtn, async function () {
+        try {
+          await api.applies.create(payload);
+          ui.toast('已提交，等待管理员审核', 'success');
+          await loadPonds();
+          window.location.hash = '#/ponds';
+        } catch (error) {
+          ui.toast(errorMessage(error), 'error', '提交失败');
+        }
+      });
+    });
+  }
+
+  /* ------------------------------ 塘口档案页 ------------------------------ */
+
+  const CULTURE_MODES = [
+    { value: '土塘', label: '土塘' },
+    { value: '高位池', label: '高位池' },
+    { value: '工厂化', label: '工厂化循环水' },
+    { value: '网箱', label: '网箱' }
+  ];
+
+  const WATER_SOURCES = [
+    { value: '河水', label: '河水' },
+    { value: '水库', label: '水库' },
+    { value: '井水', label: '井水' },
+    { value: '自来水', label: '自来水' },
+    { value: '混合', label: '混合' }
+  ];
+
+  const POND_STATUSES = [
+    { value: '在养', label: '在养' },
+    { value: '停养', label: '停养（清塘 / 闲置）' }
+  ];
+
+  function pondProfileTemplate(config) {
+    const draft = isPondDraft();
+    const text = function (value) { return value == null ? '' : String(value); };
+
+    const textField = function (id, label, value, placeholder, hint, full) {
+      return '<div class="field"' + (full ? ' style="grid-column:1 / -1"' : '') + '>' +
+        '<label for="' + id + '">' + esc(label) + '</label>' +
+        '<input class="input" id="' + id + '" name="' + id + '" maxlength="128"' +
+          (draft
+            ? ' value="" placeholder="' + esc(placeholder || '') + '"'
+            : ' value="' + esc(text(value)) + '"') +
+        '>' +
+        (hint ? '<span class="field-hint">' + esc(hint) + '</span>' : '') +
+      '</div>';
+    };
+
+    const numField = function (id, label, value, min, max, step, hint, placeholder) {
+      return '<div class="field">' +
+        '<label for="' + id + '">' + esc(label) + '</label>' +
+        '<input class="input" id="' + id + '" name="' + id + '" type="number" min="' + min +
+          '" max="' + max + '" step="' + step + '"' +
+          (draft ? ' value="" placeholder="' + esc(placeholder || '') + '"' : ' value="' + esc(text(value)) + '"') +
+        '>' +
+        (hint ? '<span class="field-hint">' + esc(hint) + '</span>' : '') +
+      '</div>';
+    };
+
+    const dateField = function (id, label, value, hint) {
+      return '<div class="field">' +
+        '<label for="' + id + '">' + esc(label) + '</label>' +
+        '<input class="input" id="' + id + '" name="' + id + '" type="date"' +
+          (draft ? ' value=""' : ' value="' + esc(text(value)) + '"') +
+        '>' +
+        (hint ? '<span class="field-hint">' + esc(hint) + '</span>' : '') +
+      '</div>';
+    };
+
+    const choiceField = function (id, label, options, current, hint) {
+      const empty = draft || !current;
+      const body = (empty ? '<option value="">' + (draft ? '请选择' : '未填写') + '</option>' : '') +
+        options.map(function (item) {
+          return option(item.value, item.label, current === item.value);
+        }).join('');
+      return '<div class="field">' +
+        '<label for="' + id + '">' + esc(label) + '</label>' +
+        '<select class="input" id="' + id + '" name="' + id + '">' + body + '</select>' +
+        (hint ? '<span class="field-hint">' + esc(hint) + '</span>' : '') +
+      '</div>';
+    };
+
+    return '<div class="page-head">' +
+        '<div>' +
+          '<p class="eyebrow">鱼塘管理 · POND PROFILE</p>' +
+          '<h1>塘口档案</h1>' +
+          '<p class="page-sub">记录这口塘的位置、面积、养殖品种与放养情况，用于追溯与统计。</p>' +
+        '</div>' +
+        '<div class="page-actions">' +
+          '<span class="badge neutral" id="profilePondTag">' + esc(pondLabel(pondById(state.activePondId))) + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="two-col">' +
+        '<article class="card">' +
+          '<form id="pondProfileForm" novalidate>' +
+            '<div class="form-grid">' +
+              '<div class="field" style="grid-column:1 / -1">' +
+                '<label for="profileName">鱼塘名称</label>' +
+                '<input class="input" id="profileName" name="profileName" maxlength="64" value="' +
+                  esc(config.pondName || '') + '">' +
+              '</div>' +
+              textField('addressRegion', '地址（省市区）', config.addressRegion,
+                '江西省南昌市青山湖区', '填到区县即可，不用精确门牌') +
+              textField('addressDetail', '详细地址', config.addressDetail,
+                '如：蒋巷镇三洞村 12 号塘') +
+              numField('areaMu', '水面面积（亩）', config.areaMu, 0.1, 100000, 0.1,
+                '用于估算放养密度与电费', '如 10') +
+              numField('avgDepth', '平均水深（米）', config.avgDepth, 0.1, 100, 0.1,
+                '影响水体总量与缓冲能力', '如 2.0') +
+              choiceField('cultureMode', '养殖模式', CULTURE_MODES, config.cultureMode,
+                '决定增氧策略的默认取值') +
+              choiceField('waterSource', '水源', WATER_SOURCES, config.waterSource) +
+              textField('manager', '责任人', config.manager, '如：张师傅') +
+              textField('species', '养殖品种', config.species, '如：草鱼、鲫鱼、南美白对虾') +
+              textField('frySource', '苗种来源', config.frySource, '如：省级良种场 / 自繁') +
+              numField('fryCount', '放养数量（尾）', config.fryCount, 0, 10000000, 1,
+                '与面积一起算放养密度', '如 5000') +
+              dateField('stockingDate', '放养日期', config.stockingDate, '用于推算养殖周期') +
+              choiceField('status', '塘口状态', POND_STATUSES, config.status || '在养') +
+            '</div>' +
+            '<div class="form-actions">' +
+              (config.lifecycle === 'active'
+                ? '<button class="btn danger" type="button" id="pondDisposeBtn">申请弃置</button>'
+                : '') +
+              '<button class="btn ghost" type="button" id="profileResetBtn">还原</button>' +
+              '<button class="btn primary" type="submit">保存档案</button>' +
+            '</div>' +
+          '</form>' +
+        '</article>' +
+        '<aside class="side-col">' +
+          '<article class="card info-card">' +
+            '<h3>档案概览</h3>' +
+            '<ul class="info-list" id="profileSummary">' +
+              '<li><span>放养密度</span><strong id="profileDensity">--</strong></li>' +
+              '<li><span>已放养</span><strong id="profileDays">--</strong></li>' +
+              '<li><span>水面面积</span><strong id="profileArea">--</strong></li>' +
+              '<li><span>当前状态</span><strong id="profileStatus">--</strong></li>' +
+            '</ul>' +
+            '<p class="muted small">档案只用于追溯、统计与展示，不参与仿真计算；水体模型参数在「水体参数」页维护。</p>' +
+          '</article>' +
+        '</aside>' +
+      '</div>';
+  }
+
+  async function loadPondProfileView() {
+    const view = el('view-pond-profile');
+    if (!view) return;
+    view.innerHTML = ui.loadingCard('正在读取塘口档案…');
+    try {
+      const config = await api.pond.get(state.activePondId);
+      state.pondConfig = config;
+      view.innerHTML = pondProfileTemplate(config);
+      bindPondProfileView(config);
+      renderProfileSummary(config);
+    } catch (error) {
+      view.innerHTML = ui.errorCard(errorMessage(error));
+    }
+  }
+
+  /** 概览卡：放养密度与已放养天数随输入实时变化 */
+  function renderProfileSummary(config) {
+    const form = el('pondProfileForm');
+    const read = function (name) {
+      const input = form && form.elements.namedItem(name);
+      return input ? String(input.value || '').trim() : '';
+    };
+    const area = Number(read('areaMu'));
+    const count = Number(read('fryCount'));
+    const dateText = read('stockingDate');
+    const status = read('status') || (config && config.status) || '在养';
+
+    if (area > 0 && count > 0) {
+      setText('profileDensity', fmt.num(Math.round(count / area), 0) + ' 尾/亩');
+    } else {
+      setText('profileDensity', '--');
+    }
+
+    const pondTime = state.realtime && state.realtime.pondTime;
+    if (dateText && pondTime) {
+      const start = new Date(dateText + 'T00:00:00');
+      const now = new Date(pondTime);
+      if (!isNaN(start.getTime()) && !isNaN(now.getTime())) {
+        const days = Math.max(0, Math.floor((now - start) / 86400000));
+        setText('profileDays', days + ' 天');
+      } else {
+        setText('profileDays', '--');
+      }
+    } else {
+      setText('profileDays', '--');
+    }
+
+    setText('profileArea', area > 0 ? fmt.num(area, 1) + ' 亩' : '--');
+    setText('profileStatus', status);
+  }
+
+  function bindPondProfileView(config) {
+    const form = el('pondProfileForm');
+    if (!form) return;
+
+    const readText = function (name) {
+      const input = form.elements.namedItem(name);
+      const value = input ? String(input.value || '').trim() : '';
+      return value === '' ? null : value;
+    };
+    const readNumber = function (name) {
+      const value = readText(name);
+      return value === null ? null : Number(value);
+    };
+
+    const disposeBtn = el('pondDisposeBtn');
+    if (disposeBtn) {
+      disposeBtn.addEventListener('click', async function () {
+        const reason = window.prompt('申请弃置该塘口，请填写原因（例如：租期到期、塘口改作他用）');
+        if (!reason || !reason.trim()) {
+          return;
+        }
+        disposeBtn.disabled = true;
+        try {
+          await api.applies.dispose(state.activePondId, reason.trim());
+          ui.toast('已提交弃置申请，等待管理员审核', 'success');
+          await loadPonds();
+          window.location.hash = '#/ponds';
+        } catch (error) {
+          ui.toast(errorMessage(error), 'error', '提交失败');
+          disposeBtn.disabled = false;
+        }
+      });
+    }
+
+    const resetBtn = el('profileResetBtn');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', function () {
+        state.pondDraftId = null;
+        loadPondProfileView();
+        ui.toast('已还原为已保存的档案', 'info');
+      });
+    }
+
+    form.addEventListener('input', function () { renderProfileSummary(config); });
+    form.addEventListener('change', function () { renderProfileSummary(config); });
+
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      const missing = [];
+      if (!readText('addressRegion')) missing.push('地址（省市区）');
+      if (!readText('species')) missing.push('养殖品种');
+      if (readNumber('areaMu') == null) missing.push('水面面积');
+      if (missing.length) {
+        ui.toast('还差：' + missing.join('、'), 'warn', '请先补全建档信息');
+        return;
+      }
+
+      const base = state.pondConfig || {};
+      const payload = {
+        pondName: readText('profileName') || base.pondName,
+        temperatureMode: base.temperatureMode,
+        baseTemperature: base.baseTemperature,
+        dailyAmplitude: base.dailyAmplitude,
+        doMin: base.doMin,
+        doMax: base.doMax,
+        produceCoefficient: base.produceCoefficient,
+        consumeCoefficient: base.consumeCoefficient,
+        aeratorRate: base.aeratorRate,
+        aeratorPowerKw: base.aeratorPowerKw,
+        addressRegion: readText('addressRegion'),
+        addressDetail: readText('addressDetail'),
+        areaMu: readNumber('areaMu'),
+        avgDepth: readNumber('avgDepth'),
+        cultureMode: readText('cultureMode'),
+        waterSource: readText('waterSource'),
+        manager: readText('manager'),
+        species: readText('species'),
+        frySource: readText('frySource'),
+        fryCount: readNumber('fryCount'),
+        stockingDate: readText('stockingDate'),
+        status: readText('status') || '在养'
+      };
+
+      const submitBtn = form.querySelector('button[type="submit"]');
+      busy(submitBtn, async function () {
+        try {
+          const updated = await api.pond.update(payload, state.activePondId);
+          state.pondConfig = updated;
+          applyPondIdentity(updated);
+          renderProfileSummary(updated);
+          ui.toast('塘口档案已保存', 'success');
+          if (isPondDraft()) {
+            window.location.hash = '#/pond';
+          }
+        } catch (error) {
+          ui.toast(errorMessage(error), 'error', '保存失败');
+        }
+      });
+    });
   }
 
   /* ------------------------------ 增氧策略页 ------------------------------ */
@@ -3521,7 +4245,7 @@
 
   /* ------------------------------ 指标分析页 ------------------------------ */
 
-  const METRIC_ROUTES = { 'metric-do': 'do', 'metric-temp': 'temp', 'metric-ph': 'ph' };
+  const METRIC_ROUTES = { 'metric-do': 'do' };
   const METRIC_MODES = [
     { key: 'line', label: '折线' },
     { key: 'bar', label: '柱状' },
@@ -3576,14 +4300,8 @@
           '<label class="field"><span>鱼塘</span>' +
             '<select class="input" id="metricPond">' + metricPondOptions() + '</select>' +
           '</label>' +
-          '<div class="field grow"><span>时间范围</span>' +
-            '<div class="segmented" id="metricPresets">' + presetChips + '</div>' +
-          '</div>' +
-          '<div class="field grow"><span>图表形态</span>' +
-            '<div class="segmented" id="metricModes">' + modeChips + '</div>' +
-          '</div>' +
+          '<p class="history-hint grow" id="metricRangeNote">数据按鱼塘时间保存，超出保留期的采样会自动清理。</p>' +
         '</div>' +
-        '<p class="history-hint" id="metricRangeNote">数据按鱼塘时间保存，超出保留期的采样会自动清理。</p>' +
       '</article>' +
       '<div class="metrics">' +
         '<article class="metric-card" data-tone="' + metric.tone + '">' +
@@ -3612,8 +4330,9 @@
         '<div class="card-head">' +
           '<div class="card-title"><h3 id="metricChartTitle">' + esc(metric.label) + '走势</h3>' +
             '<p id="metricChartSub">加载中…</p></div>' +
-          '<div class="chart-controls">' +
-            '<span class="chart-drag-hint" id="metricChartHint">' + icon('info') + '悬停查看数值</span>' +
+          '<div class="chart-controls metric-chart-controls">' +
+            '<div class="segmented" id="metricPresets">' + presetChips + '</div>' +
+            '<div class="segmented" id="metricModes">' + modeChips + '</div>' +
           '</div>' +
         '</div>' +
         '<div class="metric-chart" id="metricChart"><div class="chart-empty">加载中…</div></div>' +
@@ -3666,6 +4385,7 @@
         doValue: point.doValue,
         temperature: point.temperature,
         ph: point.ph,
+        ammonia: point.ammonia,
         aeratorOn: point.aeratorOn
       };
     }).filter(function (point) { return point && point.time; });
@@ -3863,10 +4583,12 @@
 
     const chartBox = metricViewEl(kind, 'metricChart');
     if (chartBox) {
-      chartBox.innerHTML = state.metric.mode === 'distribution'
+      const mode = state.metric.mode;
+      const cap = mode === 'bar' ? 36 : mode === 'scatter' ? 60 : 260;
+      chartBox.innerHTML = mode === 'distribution'
         ? M.distributionSvg(points, { unit: metric.unit, decimals: decimals })
-        : M.trendSvg(points, {
-            mode: state.metric.mode,
+        : M.trendSvg(M.downsample(points, cap), {
+            mode: mode,
             unit: metric.unit,
             decimals: decimals,
             thresholds: thresholds,
@@ -3997,6 +4719,535 @@
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
     ui.toast('已导出 ' + points.length + ' 条' + metric.label + '记录', 'success');
+  }
+
+  /* ------------------------------ 水质检测页 ------------------------------ */
+
+  const WATER_PARAMS = [
+    { key: 'temp', pointKey: 'temperature', metric: 'temp', label: '水温', unit: '℃', decimals: 1 },
+    { key: 'ph', pointKey: 'ph', metric: 'ph', label: 'pH', unit: '', decimals: 2 },
+    { key: 'ammonia', pointKey: 'ammonia', metric: 'ammonia', label: '氨氮', unit: 'mg/L', decimals: 3 }
+  ];
+
+  const WATER_ITEMS = [
+    { key: 'do', label: '溶解氧', unit: 'mg/L', decimals: 2, icon: 'droplet', tone: 'aqua', limit: '≥ 5.0' },
+    { key: 'temp', label: '水温', unit: '℃', decimals: 1, icon: 'thermometer', tone: 'amber', limit: '18 – 32' },
+    { key: 'ph', label: 'pH', unit: '', decimals: 2, icon: 'activity', tone: 'green', limit: '6.5 – 8.5' },
+    { key: 'ammonia', label: '氨氮', unit: 'mg/L', decimals: 3, icon: 'spark', tone: 'violet', limit: '≤ 0.5' }
+  ];
+
+  const WATER_MODES = [
+    { key: 'line', label: '折线' },
+    { key: 'bar', label: '柱状' },
+    { key: 'scatter', label: '散点' }
+  ];
+
+  /** 单个指标的达标判定，阈值参考渔业水质标准 GB 11607 与常规养殖经验。 */
+  function waterStatus(key, value) {
+    const v = Number(value);
+    if (!isFinite(v) || v <= 0) return { text: '--', tone: 'neutral' };
+    if (key === 'do') {
+      if (v < 2.5) return { text: '缺氧风险', tone: 'bad' };
+      if (v < 5) return { text: '偏低', tone: 'warn' };
+      return { text: '达标', tone: 'good' };
+    }
+    if (key === 'temp') {
+      if (v < 18) return { text: '偏低', tone: 'warn' };
+      if (v > 32) return { text: '偏高', tone: 'warn' };
+      return { text: '适宜', tone: 'good' };
+    }
+    if (key === 'ph') {
+      if (v < 6.5) return { text: '偏酸', tone: 'warn' };
+      if (v > 8.5) return { text: '偏碱', tone: 'warn' };
+      return { text: '适宜', tone: 'good' };
+    }
+    if (v > 1.0) return { text: '超标', tone: 'bad' };
+    if (v > 0.5) return { text: '偏高', tone: 'warn' };
+    if (v > 0.2) return { text: '需注意', tone: 'info' };
+    return { text: '正常', tone: 'good' };
+  }
+
+  /** 综合判定：不仅给结论，还要说清是哪一项不达标 */
+  function waterOverall(values) {
+    const issues = [];
+    let tone = 'good';
+    WATER_ITEMS.forEach(function (item) {
+      const status = waterStatus(item.key, values[item.key]);
+      if (status.tone !== 'bad' && status.tone !== 'warn') return;
+      if (status.tone === 'bad') tone = 'bad';
+      else if (tone !== 'bad') tone = 'warn';
+      issues.push(item.label + status.text);
+    });
+    if (!issues.length) return { text: '水质良好', tone: 'good', issues: [] };
+    if (issues.length === 1) return { text: issues[0], tone: tone, issues: issues };
+    return { text: issues.length + ' 项异常', tone: tone, issues: issues };
+  }
+
+  /** 单点的取数：表格与汇总共用 */
+  function waterValue(point, key) {
+    if (!point) return NaN;
+    if (key === 'do') return point.doValue;
+    if (key === 'temp') return point.temperature;
+    return point[key];
+  }
+
+  function waterCardId(key, suffix) {
+    const name = key === 'do' ? 'Do' : key === 'temp' ? 'Temp' : key === 'ph' ? 'Ph' : 'Ammonia';
+    return 'water' + name + suffix;
+  }
+
+  function waterPondOptions() {
+    return state.ponds.map(function (pond) {
+      return option(String(pond.id), pondLabel(pond),
+        String(state.activePondId) === String(pond.id));
+    }).join('');
+  }
+
+  function waterTemplate() {
+    const preset = state.water.preset;
+    const presetChips = [['24h', '近 24 小时'], ['7d', '近 7 天'], ['30d', '近 30 天']]
+      .map(function (item) {
+        return '<button class="chip' + (preset === item[0] ? ' active' : '') +
+          '" type="button" data-water-preset="' + item[0] + '">' + item[1] + '</button>';
+      }).join('');
+    const miniCharts = WATER_PARAMS.map(function (item) {
+      const current = state.water.modes[item.key] || 'line';
+      const chips = WATER_MODES.map(function (m) {
+        return '<button class="chip' + (current === m.key ? ' active' : '') +
+          '" type="button" data-water-mode="' + item.key + '" data-mode="' + m.key + '">' + m.label + '</button>';
+      }).join('');
+      return '<section class="water-mini">' +
+          '<header class="water-mini-head">' +
+            '<span class="name">' + esc(item.label) + '</span>' +
+            '<strong class="now" id="' + waterCardId(item.key, 'Now') + '">--</strong>' +
+            (item.unit ? '<span class="unit">' + esc(item.unit) + '</span>' : '') +
+            '<div class="segmented mini-seg" data-mode-group="' + item.key + '">' + chips + '</div>' +
+          '</header>' +
+          '<div class="mini-chart" id="' + waterCardId(item.key, 'Chart') + '">' +
+            '<div class="chart-empty">加载中…</div></div>' +
+        '</section>';
+    }).join('');
+    const cards = WATER_ITEMS.map(function (item) {
+      return '<article class="metric-card" data-tone="' + item.tone + '">' +
+          '<div class="metric-head"><span>' + esc(item.label) + '</span>' +
+            '<span class="metric-ico">' + icon(item.icon) + '</span></div>' +
+          '<div class="metric-value"><span id="' + waterCardId(item.key, 'Value') + '">--</span>' +
+            (item.unit ? '<small>' + esc(item.unit) + '</small>' : '') + '</div>' +
+          '<div class="metric-foot" id="' + waterCardId(item.key, 'Foot') + '">' +
+            '<span class="muted">标准 ' + esc(item.limit) + '</span></div>' +
+        '</article>';
+    }).join('');
+
+    return '<div class="page-head">' +
+        '<div>' +
+          '<p class="eyebrow">实时监控 · 水质检测</p>' +
+          '<h1>水质检测</h1>' +
+          '<p class="page-sub">溶解氧、水温、pH、氨氮四项核心指标；pH 与氨氮联动判断非离子氨毒性。</p>' +
+        '</div>' +
+        '<div class="page-actions">' +
+          '<span class="badge neutral" id="waterGrade">检测中</span>' +
+          '<span class="badge neutral" id="waterRetention">保留 -- 天</span>' +
+          '<button class="btn ghost" id="waterRefresh" type="button">' + icon('refresh') + '刷新</button>' +
+          '<button class="btn primary" id="waterExport" type="button">' + icon('list') + '导出 CSV</button>' +
+        '</div>' +
+      '</div>' +
+      '<article class="card metric-filter-card">' +
+        '<div class="filters">' +
+          '<label class="field"><span>鱼塘</span>' +
+            '<select class="input" id="waterPond">' + waterPondOptions() + '</select>' +
+          '</label>' +
+          '<p class="history-hint grow" id="waterRangeNote">数据按鱼塘时间保存，超出保留期的采样会自动清理。</p>' +
+        '</div>' +
+      '</article>' +
+      '<div class="metrics">' + cards + '</div>' +
+      '<p class="water-note" id="waterNh3Note">非离子氨折算中…</p>' +
+      '<article class="card water-charts-card">' +
+        '<div class="card-head">' +
+          '<div class="card-title"><h3>检测曲线</h3><p id="waterChartSub">加载中…</p></div>' +
+          '<div class="chart-controls">' +
+            '<div class="segmented" id="waterPresets">' + presetChips + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="water-chart-grid">' + miniCharts + '</div>' +
+      '</article>' +
+      '<article class="card">' +
+        '<div class="card-head">' +
+          '<div class="card-title"><h3>检测明细</h3><p id="waterTableSub">--</p></div>' +
+        '</div>' +
+        '<div id="waterTable"><div class="empty">加载中…</div></div>' +
+        '<div class="pager" id="waterPager"></div>' +
+      '</article>';
+  }
+
+  function waterPoints(data) {
+    const points = Array.isArray(data && data.points) ? data.points : [];
+    return points.map(function (point) {
+      const parsed = fmt.parseLocal(point.time);
+      const date = parsed
+        ? new Date(parsed.y, parsed.mo - 1, parsed.d, parsed.h, parsed.mi, parsed.s || 0)
+        : null;
+      return {
+        time: date,
+        iso: date ? historyIso(date) : '',
+        doValue: Number(point.doValue),
+        temperature: Number(point.temperature),
+        ph: Number(point.ph),
+        ammonia: Number(point.ammonia),
+        aerator: !!point.aeratorOn
+      };
+    }).filter(function (point) { return point.time && point.iso; });
+  }
+
+  async function loadWaterView() {
+    const view = el('view-water');
+    if (!view) return;
+    try {
+      state.water.requestId += 1;
+      const requestId = state.water.requestId;
+      view.innerHTML = waterTemplate();
+      bindWaterView();
+
+      const cached = state.water.cache[waterCacheKey()];
+      if (cached) {
+        renderWaterData(cached);
+      } else {
+        const live = realtimeWaterData();
+        if (live) renderWaterData(live);
+      }
+      await fetchWaterData(requestId, !cached);
+    } catch (error) {
+      showRuntimeBanner('水质检测页初始化失败：' + (error && error.message ? error.message : error));
+    }
+  }
+
+  function waterCacheKey() {
+    return (state.activePondId || 0) + ':' + state.water.preset;
+  }
+
+  /** 用实时轮询里的点先出一版，避免接口慢时白屏。 */
+  function realtimeWaterData() {
+    const data = state.realtime;
+    if (!data || !Array.isArray(data.history) || !data.history.length) return null;
+    const base = fmt.parseLocal(data.pondTime);
+    if (!base) return null;
+    const elapsed = Number(data.elapsedMinutes) || 0;
+    const baseDate = new Date(base.y, base.mo - 1, base.d, base.h, base.mi, base.s || 0);
+    const points = data.history.map(function (point) {
+      const offset = Number(point.minuteOffset);
+      if (!isFinite(offset)) return null;
+      const date = new Date(baseDate.getTime() - (elapsed - offset) * 60000);
+      return {
+        time: historyIso(date),
+        doValue: point.doValue,
+        temperature: point.temperature,
+        ph: point.ph,
+        ammonia: point.ammonia,
+        aeratorOn: point.aeratorOn
+      };
+    }).filter(Boolean);
+    if (!points.length) return null;
+    return {
+      from: points[0].time,
+      to: historyIso(data.pondTime),
+      bucketMinutes: 1,
+      retentionDays: 31,
+      sampleCount: points.length,
+      points: points,
+      summary: data.thresholds || {}
+    };
+  }
+
+  async function fetchWaterData(requestId, showTicker) {
+    const box = el('waterChart');
+    if (showTicker && requestId === state.water.requestId) startMetricTicker(Date.now(), 1);
+    try {
+      const pondId = state.activePondId;
+      let current = historyNow();
+      if (!current) {
+        const probe = await api.records.series(pondId, null, null);
+        current = probe && probe.currentPondTime;
+      }
+      if (!current) throw new Error('鱼塘时间尚未初始化，请稍后再试');
+
+      const days = HISTORY_PRESETS[state.water.preset] || 1;
+      const to = historyIso(current);
+      const from = historyIso(historyShift(current, -days * 24 * 60));
+      const timeout = new Promise(function (resolve, reject) {
+        setTimeout(function () { reject(new Error('请求超时，请刷新重试')); }, 8000);
+      });
+      const data = await Promise.race([api.records.series(pondId, from, to), timeout]);
+      if (requestId !== state.water.requestId) return;
+      stopMetricTicker();
+
+      state.water.data = data;
+      state.water.autoRetry = 0;
+      state.water.cache[waterCacheKey()] = data;
+      renderWaterData(data);
+    } catch (error) {
+      if (requestId !== state.water.requestId) return;
+      if (state.water.autoRetry < 2) {
+        state.water.autoRetry += 1;
+        stopMetricTicker();
+        setTimeout(function () {
+          if (state.water.requestId === requestId) fetchWaterData(requestId, false);
+        }, 5000);
+        return;
+      }
+      stopMetricTicker();
+      if (state.water.cache[waterCacheKey()]) {
+        setText('waterChartSub', '刷新失败，当前显示上次数据：' + errorMessage(error));
+        return;
+      }
+      if (box) box.innerHTML = ui.errorCard(errorMessage(error));
+      setText('waterChartSub', '加载失败：' + errorMessage(error));
+    }
+  }
+
+  function renderWaterData(data) {
+    stopMetricTicker();
+    const M = window.Aqua.metric;
+    const points = waterPoints(data);
+    // 取每项最后一个有效值：刚启动或个别采样点字段为 0 时，卡片不要跟着变 "--"
+    const lastValid = function (field) {
+      for (let i = points.length - 1; i >= 0; i--) {
+        const v = Number(points[i][field]);
+        if (isFinite(v) && v > 0) return v;
+      }
+      return NaN;
+    };
+    const values = {
+      do: lastValid('doValue'),
+      temp: lastValid('temperature'),
+      ph: lastValid('ph'),
+      ammonia: lastValid('ammonia')
+    };
+    const retention = Number(data && data.retentionDays) || 31;
+
+    setText('waterRetention', '保留 ' + retention + ' 天');
+    setText('waterRangeNote', '鱼塘时间 ' + fmt.dateTime(data.from) + ' → ' + fmt.dateTime(data.to) +
+      ' · 聚合粒度 ' + historyDuration(data.bucketMinutes) + ' · 保留 ' + retention + ' 天');
+
+    WATER_ITEMS.forEach(function (item) {
+      const value = values[item.key];
+      const valid = isFinite(value) && value > 0;
+      setText(waterCardId(item.key, 'Value'), valid ? fmt.num(value, item.decimals) : '--');
+      const foot = el(waterCardId(item.key, 'Foot'));
+      if (foot) {
+        const status = waterStatus(item.key, value);
+        foot.innerHTML = '<span class="badge ' + metricBadgeTone(status.tone) + '">' +
+          esc(status.text) + '</span><span class="muted">标准 ' + esc(item.limit) + '</span>';
+      }
+    });
+
+    const grade = waterOverall(values);
+    const gradeEl = el('waterGrade');
+    if (gradeEl) {
+      gradeEl.className = 'badge ' + metricBadgeTone(grade.tone);
+      gradeEl.textContent = grade.text;
+    }
+
+    const nh3 = M.nonIonizedAmmonia(values.ammonia, values.ph, values.temp);
+    const ratio = values.ammonia > 0 ? nh3 / values.ammonia * 100 : 0;
+    setText('waterNh3Note', '非离子氨（真正有毒的部分）' + (nh3 > 0
+      ? fmt.num(nh3, 4) + ' mg/L，占总氨氮 ' + fmt.num(ratio, 1) + '%；按当前 pH ' +
+        fmt.num(values.ph, 2) + '、水温 ' + fmt.num(values.temp, 1) + '℃ 折算'
+      : '暂无可折算数据'));
+
+    setText('waterChartSub', points.length
+      ? points.length + ' 个聚合点 · 粒度 ' + historyDuration(data.bucketMinutes) + ' · 柱状/散点自动分段聚合'
+      : '该区间没有采样');
+
+    renderWaterCharts(points, data.summary || {});
+    renderWaterTable(points);
+  }
+
+  /** 三张图各自用自己的形态渲染（紧凑画布） */
+  function renderWaterCharts(points, summary) {
+    const M = window.Aqua.metric;
+    WATER_PARAMS.forEach(function (item) {
+      const metric = M.METRICS[item.metric];
+      const series = points.map(function (point) {
+        return { time: point.time, iso: point.iso, value: point[item.pointKey || item.key] };
+      }).filter(function (point) { return isFinite(point.value) && point.value > 0; });
+
+      const nowEl = el(waterCardId(item.key, 'Now'));
+      if (nowEl) {
+        const last = series.length ? series[series.length - 1].value : NaN;
+        nowEl.textContent = isFinite(last) ? fmt.num(last, item.decimals) : '--';
+      }
+
+      const box = el(waterCardId(item.key, 'Chart'));
+      if (!box) return;
+      const mode = state.water.modes[item.key] || 'line';
+      // 小图里点太多会糊成一片：柱状 / 散点按段聚合，折线保留原始点
+      const cap = mode === 'bar' ? 24 : mode === 'scatter' ? 36 : 160;
+      box.innerHTML = M.trendSvg(M.downsample(series, cap), {
+        mode: mode,
+        unit: item.unit,
+        decimals: item.decimals,
+        thresholds: M.resolveThresholds(metric, summary || {}),
+        label: item.label,
+        compact: true
+      });
+    });
+  }
+
+  function renderWaterTable(points) {
+    const box = el('waterTable');
+    const pager = el('waterPager');
+    if (!box) return;
+    const total = points.length;
+    const pages = Math.max(1, Math.ceil(total / METRIC_PAGE_SIZE));
+    if (state.water.page > pages) state.water.page = pages;
+    if (state.water.page < 1) state.water.page = 1;
+    const page = state.water.page;
+    const slice = points.slice((page - 1) * METRIC_PAGE_SIZE, page * METRIC_PAGE_SIZE);
+
+    let issueRows = 0;
+    const issueCount = { do: 0, temp: 0, ph: 0, ammonia: 0 };
+    points.forEach(function (point) {
+      let hit = false;
+      WATER_ITEMS.forEach(function (item) {
+        const tone = waterStatus(item.key, waterValue(point, item.key)).tone;
+        if (tone === 'bad' || tone === 'warn') {
+          issueCount[item.key] += 1;
+          hit = true;
+        }
+      });
+      if (hit) issueRows += 1;
+    });
+    const issueParts = WATER_ITEMS
+      .filter(function (item) { return issueCount[item.key] > 0; })
+      .map(function (item) { return item.label + ' ' + issueCount[item.key]; })
+      .join(' · ');
+
+    setText('waterTableSub', total
+      ? '共 ' + total + ' 个聚合点 · 每页 ' + METRIC_PAGE_SIZE + ' 条 · ' +
+        (issueRows ? '需要关注 ' + issueRows + ' 条（' + issueParts + '）' : '全部达标')
+      : '该区间没有采样');
+
+    if (!slice.length) {
+      box.innerHTML = '<div class="empty">当前时间范围没有采样</div>';
+      if (pager) pager.innerHTML = '';
+      return;
+    }
+
+    const rows = slice.map(function (point) {
+      const grade = waterOverall({
+        do: point.doValue, temp: point.temperature, ph: point.ph, ammonia: point.ammonia
+      });
+      const ammoniaText = point.ammonia > 0 ? fmt.num(point.ammonia, 3) : '--';
+      const cellClass = function (key) {
+        const tone = waterStatus(key, waterValue(point, key)).tone;
+        return 'num' + (tone === 'bad' ? ' cell-flag bad' : tone === 'warn' ? ' cell-flag warn' : '');
+      };
+      const gradeTitle = grade.issues && grade.issues.length ? ' title="' + esc(grade.issues.join('、')) + '"' : '';
+      return '<tr>' +
+        '<td class="nowrap">' + fmt.dateTimeShort(point.iso) + '</td>' +
+        '<td class="' + cellClass('do') + '">' + fmt.num(point.doValue, 2) + '<span class="cell-sub">mg/L</span></td>' +
+        '<td class="' + cellClass('temp') + '">' + fmt.num(point.temperature, 1) + '<span class="cell-sub">℃</span></td>' +
+        '<td class="' + cellClass('ph') + '">' + (point.ph > 0 ? fmt.num(point.ph, 2) : '--') + '</td>' +
+        '<td class="' + cellClass('ammonia') + '">' + ammoniaText + (point.ammonia > 0 ? '<span class="cell-sub">mg/L</span>' : '') + '</td>' +
+        '<td' + gradeTitle + '><span class="badge ' + metricBadgeTone(grade.tone) + '">' + esc(grade.text) + '</span></td>' +
+        '</tr>';
+    }).join('');
+
+    box.innerHTML = '<div class="table-wrap"><table><thead><tr>' +
+      '<th>时间</th><th class="num">溶解氧</th><th class="num">水温</th>' +
+      '<th class="num">pH</th><th class="num">氨氮</th><th>综合评价</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+
+    if (pager) {
+      pager.innerHTML = pagerMarkup({ current: page, pages: pages, total: total });
+      bindPager(pager, function (target) {
+        state.water.page = target;
+        renderWaterTable(points);
+      });
+    }
+  }
+
+  function bindWaterView() {
+    const refresh = el('waterRefresh');
+    if (refresh) {
+      refresh.addEventListener('click', function () {
+        state.water.page = 1;
+        loadWaterView();
+      });
+    }
+
+    const exportButton = el('waterExport');
+    if (exportButton) exportButton.addEventListener('click', exportWaterCsv);
+
+    const pondSelect = el('waterPond');
+    if (pondSelect) pondSelect.addEventListener('change', function () { selectPond(pondSelect.value); });
+
+    const presets = el('waterPresets');
+    if (presets) {
+      presets.addEventListener('click', function (event) {
+        const button = event.target.closest('[data-water-preset]');
+        if (!button) return;
+        state.water.preset = button.dataset.waterPreset;
+        state.water.page = 1;
+        loadWaterView();
+      });
+    }
+
+    // 三张图各自切换形态，互不影响
+    const chartGrid = document.querySelector('#view-water .water-chart-grid');
+    if (chartGrid) {
+      chartGrid.addEventListener('click', function (event) {
+        const button = event.target.closest('[data-water-mode]');
+        if (!button) return;
+        const key = button.dataset.waterMode;
+        const mode = button.dataset.mode;
+        state.water.modes[key] = mode;
+        const group = button.closest('[data-mode-group]');
+        if (group) {
+          group.querySelectorAll('[data-water-mode]').forEach(function (item) {
+            item.classList.toggle('active', item === button);
+          });
+        }
+        if (state.water.data) renderWaterData(state.water.data);
+      });
+    }
+  }
+
+  function exportWaterCsv() {
+    const data = state.water.data;
+    if (!data) {
+      ui.toast('还没有可导出的数据', 'warn');
+      return;
+    }
+    const points = waterPoints(data);
+    if (!points.length) {
+      ui.toast('当前区间没有采样', 'warn');
+      return;
+    }
+    const header = '时间,溶解氧(mg/L),水温(℃),pH,氨氮(mg/L),综合评价';
+    const lines = points.map(function (point) {
+      const grade = waterOverall({
+        do: point.doValue, temp: point.temperature, ph: point.ph, ammonia: point.ammonia
+      });
+      return [
+        fmt.dateTime(point.iso),
+        point.doValue.toFixed(2),
+        point.temperature.toFixed(1),
+        point.ph > 0 ? point.ph.toFixed(2) : '',
+        point.ammonia > 0 ? point.ammonia.toFixed(3) : '',
+        grade.text
+      ].join(',');
+    });
+    const blob = new Blob(['\ufeff' + [header].concat(lines).join('\r\n')],
+      { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'water-quality-' + fmt.dateInputValue(data.from) + '.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    ui.toast('已导出 ' + points.length + ' 条水质记录', 'success');
   }
 
   /* ------------------------------ 告警中心 ------------------------------ */
@@ -4451,9 +5702,14 @@
         '</article>' +
         '<aside class="side-col">' +
           '<article class="card create-pond-card">' +
-            '<h3>新增鱼塘</h3>' +
-            '<p class="muted small">水体参数会复制当前第一个鱼塘，并自动创建默认增氧策略、系统设置和独立运行引擎。</p>' +
-            '<form id="pondCreateForm" novalidate>' +
+            (state.user && state.user.role === 'admin'
+              ? '<h3>新增鱼塘</h3>' +
+                '<p class="muted small">管理员建塘立即生效；养殖户需走「建塘申请」由管理员审核。</p>'
+              : '<h3>新建塘口</h3>' +
+                '<p class="muted small">填写塘口档案与水体参数后提交，管理员审核通过后塘口才会启用并开始运行。</p>') +
+            (state.user && state.user.role === 'admin' ? '' :
+              '<a class="btn primary full" href="#/pond-apply">' + icon('plus') + '申请新建塘口</a>') +
+            (state.user && state.user.role === 'admin' ? '<form id="pondCreateForm" novalidate>' +
               '<div class="field">' +
                 '<label for="newPondName">鱼塘名称</label>' +
                 '<input class="input" id="newPondName" name="pondName" maxlength="64" placeholder="例如：二号塘" autocomplete="off">' +
@@ -4462,7 +5718,7 @@
               '<div class="form-actions">' +
                 '<button class="btn primary full" type="submit">' + icon('plus') + '新增鱼塘</button>' +
               '</div>' +
-            '</form>' +
+            '</form>' : '') +
           '</article>' +
           '<article class="card info-card">' +
             '<h3>双塘检测说明</h3>' +
@@ -4476,6 +5732,18 @@
           '</article>' +
         '</aside>' +
       '</div>';
+  }
+
+  /** 鱼塘卡片上的一行档案摘要 */
+  function pondMetaText(pond) {
+    const parts = [];
+    if (pond.addressRegion) parts.push(String(pond.addressRegion));
+    if (pond.areaMu != null) parts.push(fmt.num(pond.areaMu, 1) + ' 亩');
+    if (pond.avgDepth != null) parts.push('水深 ' + fmt.num(pond.avgDepth, 1) + ' m');
+    if (pond.species) parts.push(String(pond.species));
+    if (pond.fryCount) parts.push('放养 ' + pond.fryCount + ' 尾');
+    if (pond.stockingDate) parts.push('放养于 ' + pond.stockingDate);
+    return parts.length ? parts.map(esc).join(' · ') : '尚未填写塘口档案';
   }
 
   function pondCardsMarkup() {
@@ -4494,7 +5762,14 @@
             '<div class="pond-tags">' +
               (active ? '<span class="badge good">当前鱼塘</span>' : '') +
               (comparing ? '<span class="badge info">对比中</span>' : '') +
-              '<span class="badge ' + (pond.paused ? 'warn' : 'neutral') + '">' + (pond.paused ? '已暂停' : '运行中') + '</span>' +
+              ((pond.lifecycle || 'active') === 'active'
+                ? '<span class="badge ' + (pond.paused ? 'warn' : 'neutral') + '">' + (pond.paused ? '已暂停' : '运行中') + '</span>'
+                : '') +
+              (pond.lifecycle === 'draft' ? '<span class="badge warn">审核中</span>' : '') +
+              (pond.lifecycle === 'rejected' ? '<span class="badge bad">已驳回</span>' : '') +
+              (pond.lifecycle === 'dispose_pending' ? '<span class="badge warn">弃置审核中</span>' : '') +
+              (pond.lifecycle === 'closed' ? '<span class="badge neutral">已弃置</span>' : '') +
+              (pond.status === '停养' ? '<span class="badge neutral">停养</span>' : '') +
             '</div>' +
           '</div>' +
           '<div class="pond-card-stats">' +
@@ -4503,6 +5778,7 @@
             '<div><span>增氧机</span><strong>' + (pond.aeratorOn ? '增氧中' : '已停止') + '</strong></div>' +
             '<div><span>鱼塘时间</span><strong class="nowrap">' + fmt.dateTimeShort(pond.pondTime) + '</strong><small>×' + (pond.speed || 1) + '</small></div>' +
           '</div>' +
+          '<div class="pond-card-meta">' + pondMetaText(pond) + '</div>' +
           '<div class="pond-card-actions">' +
             (active
               ? '<span class="muted tiny">正在操作此鱼塘</span>'
@@ -4582,9 +5858,10 @@
             persistPondId(COMPARE_KEY, state.comparePondId);
             resetPondCaches();
             renderPondControls();
-            ui.toast('已新增「' + created.pondName + '」，正在进入双塘对比', 'success');
-            if (window.location.hash === '#/overview') handleRoute();
-            else window.location.hash = '#/overview';
+            state.pondDraftId = Number(created.id);
+            ui.toast('已新增「' + created.pondName + '」，请先填写塘口档案', 'success');
+            if (window.location.hash === '#/pond-profile') handleRoute();
+            else window.location.hash = '#/pond-profile';
           } catch (error) {
             ui.toast(errorMessage(error), 'error', '新增失败');
           }

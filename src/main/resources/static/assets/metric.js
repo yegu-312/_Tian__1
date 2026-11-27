@@ -36,6 +36,15 @@
         { label: '偏酸 6.5', color: 'var(--chart-floor)', value: 6.5 },
         { label: '偏碱 8.5', color: 'var(--chart-off)', value: 8.5 }
       ]
+    },
+    ammonia: {
+      key: 'ammonia', label: '氨氮', unit: 'mg/L', decimals: 3,
+      icon: 'spark', tone: 'violet',
+      pick: function (p) { return Number(p.ammonia); },
+      thresholds: [
+        { label: '注意 0.2', color: 'var(--chart-on)', value: 0.2 },
+        { label: '超标 0.5', color: 'var(--chart-floor)', value: 0.5 }
+      ]
     }
   };
 
@@ -94,12 +103,17 @@
       return '<div class="chart-empty">当前时间范围没有可用采样</div>';
     }
 
-    const W = 860;
-    const H = 250;
-    const padL = 54;
-    const padR = 62;
-    const padT = 16;
-    const padB = 28;
+    // compact：三图并排时用的小尺寸画布，字号在缩放后才看得清
+    const compact = !!o.compact;
+    const W = compact ? 380 : 860;
+    const H = compact ? 232 : 250;
+    const padL = compact ? 34 : 54;
+    const padR = compact ? 14 : 62;
+    const padT = compact ? 12 : 16;
+    const padB = compact ? 22 : 28;
+    // 小图会被缩放到约 0.75 倍，字号要相应放大才看得清
+    const fsAxis = compact ? 12 : 10;
+    const fsTh = compact ? 11 : 9.5;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
 
@@ -135,20 +149,20 @@
       parts.push('<line x1="' + padL + '" y1="' + y + '" x2="' + (padL + plotW) + '" y2="' + y +
         '" stroke="var(--chart-grid)" stroke-width="1"/>');
       parts.push('<text x="' + (padL - 10) + '" y="' + (Number(y) + 3.5).toFixed(1) +
-        '" text-anchor="end" font-size="10" fill="var(--chart-axis)">' +
+        '" text-anchor="end" font-size="' + fsAxis + '" fill="var(--chart-axis)">' +
         v.toFixed(gridDecimals) + '</text>');
     }
 
     /* X 轴时间刻度 */
     const spanMs = data[data.length - 1].time.getTime() - data[0].time.getTime();
     const useDate = spanMs > 48 * 3600 * 1000;
-    const tickCount = Math.min(6, Math.max(2, data.length));
+    const tickCount = Math.min(compact ? 3 : 6, Math.max(2, data.length));
     for (let i = 0; i < tickCount; i++) {
       const index = Math.round((i / (tickCount - 1)) * (data.length - 1));
       const point = data[index];
       const label = useDate ? mmdd(point.time) : hhmm(point.time);
       parts.push('<text x="' + X(index).toFixed(1) + '" y="' + (H - 8) +
-        '" text-anchor="middle" font-size="10" fill="var(--chart-axis)">' + label + '</text>');
+        '" text-anchor="middle" font-size="' + fsAxis + '" fill="var(--chart-axis)">' + label + '</text>');
     }
 
     /* 阈值线 */
@@ -156,8 +170,15 @@
       const y = Y(t.value).toFixed(1);
       parts.push('<line x1="' + padL + '" y1="' + y + '" x2="' + (padL + plotW) + '" y2="' + y +
         '" stroke="' + t.color + '" stroke-width="1.2" stroke-dasharray="6 5" opacity="0.9"/>');
-      parts.push('<text x="' + (padL + plotW + 6) + '" y="' + (Number(y) + 3.5).toFixed(1) +
-        '" font-size="9.5" fill="' + t.color + '">' + t.label + '</text>');
+      if (compact) {
+        // 小图右侧没空间，阈值标签收到图内右上角，只留数值
+        const shortLabel = isFinite(t.value) ? t.value.toFixed(decimals) : '';
+        parts.push('<text x="' + (padL + plotW - 3) + '" y="' + (Number(y) - 4).toFixed(1) +
+          '" text-anchor="end" font-size="' + fsTh + '" fill="' + t.color + '">' + shortLabel + '</text>');
+      } else {
+        parts.push('<text x="' + (padL + plotW + 6) + '" y="' + (Number(y) + 3.5).toFixed(1) +
+          '" font-size="' + fsTh + '" fill="' + t.color + '">' + t.label + '</text>');
+      }
     });
 
     if (mode === 'bar') {
@@ -174,7 +195,7 @@
     } else if (mode === 'scatter') {
       data.forEach(function (p, i) {
         parts.push('<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(p.value).toFixed(1) +
-          '" r="2.4" fill="var(--chart-history)" opacity="0.75"><title>' +
+          '" r="' + (compact ? 3.2 : 2.4) + '" fill="var(--chart-history)" opacity="0.75"><title>' +
           p.iso + ' · ' + p.value.toFixed(decimals) + ' ' + unit + '</title></circle>');
       });
     } else {
@@ -332,13 +353,63 @@
     return { text: '适宜', tone: 'good' };
   }
 
+  /**
+   * 非离子氨（NH₃-N）：总氨氮里真正有毒的那部分，占比随 pH 与水温升高而急剧上升。
+   * 分子氨占比 = 1 / (1 + 10^(pKa - pH))，pKa 随水温变化。
+   */
+  function nonIonizedAmmonia(ammonia, ph, temperature) {
+    const total = Number(ammonia);
+    const phValue = Number(ph);
+    const temp = Number(temperature);
+    if (!isFinite(total) || total <= 0 || !isFinite(phValue)) return 0;
+    const t = isFinite(temp) ? temp : 25;
+    const pKa = 0.09018 + 2729.92 / (t + 273.15);
+    const ratio = 1 / (1 + Math.pow(10, pKa - phValue));
+    return total * ratio;
+  }
+
+  /**
+   * 按桶取均值降采样。
+   * 柱状 / 散点在小画布上点太多会糊成一片，这里按固定段数聚合，
+   * 折线保留原始点以保证曲线细节。
+   */
+  function downsample(points, max) {
+    const data = (points || []).filter(function (p) {
+      return p && isFinite(p.value) && p.time;
+    });
+    if (!max || data.length <= max) return data;
+
+    const size = data.length / max;
+    const out = [];
+    for (let i = 0; i < max; i++) {
+      const start = Math.floor(i * size);
+      const end = Math.min(data.length, Math.floor((i + 1) * size));
+      if (end <= start) continue;
+      let sum = 0;
+      let count = 0;
+      for (let j = start; j < end; j++) {
+        const v = Number(data[j].value);
+        if (isFinite(v)) {
+          sum += v;
+          count += 1;
+        }
+      }
+      if (!count) continue;
+      const mid = data[Math.floor((start + end - 1) / 2)];
+      out.push({ time: mid.time, iso: mid.iso, value: sum / count });
+    }
+    return out;
+  }
+
   window.Aqua = window.Aqua || {};
   window.Aqua.metric = {
     METRICS: METRICS,
     trendSvg: trendSvg,
+    downsample: downsample,
     distributionSvg: distributionSvg,
     summarize: summarize,
     statusOf: statusOf,
-    resolveThresholds: resolveThresholds
+    resolveThresholds: resolveThresholds,
+    nonIonizedAmmonia: nonIonizedAmmonia
   };
 })();

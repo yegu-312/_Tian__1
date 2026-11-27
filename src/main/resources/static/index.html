@@ -6,7 +6,7 @@
   <meta name="description" content="AquaGuard 鱼塘溶氧后台管理系统 · 溶氧实时监控、增氧策略、分时电价与告警中心">
   <title>AquaGuard · 鱼塘溶氧后台管理系统</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/app.css?v=20261117-9">
+  <link rel="stylesheet" href="assets/app.css?v=20261126-1">
 </head>
 <body class="app-body">
   <svg xmlns="http://www.w3.org/2000/svg" class="svg-sprite" aria-hidden="true">
@@ -178,7 +178,7 @@
         <div class="brand-mark"><svg class="icon"><use href="#i-waves"></use></svg></div>
         <div class="brand-text">
           <strong>AquaGuard</strong>
-          <span>鱼塘溶氧后台</span>
+          <span id="brandSub">养殖端</span>
         </div>
       </div>
 
@@ -205,8 +205,7 @@
           <div class="nav-sub open" data-nav-sub="monitor">
             <a class="nav-item nav-child" href="#/overview" data-route="overview"><span>运行总览</span></a>
             <a class="nav-item nav-child" href="#/metric-do" data-route="metric-do"><span>溶氧分析</span></a>
-            <a class="nav-item nav-child" href="#/metric-temp" data-route="metric-temp"><span>水温分析</span></a>
-            <a class="nav-item nav-child" href="#/metric-ph" data-route="metric-ph"><span>pH 分析</span></a>
+            <a class="nav-item nav-child" href="#/water" data-route="water"><span>水质检测</span></a>
           </div>
         </div>
         <a class="nav-item" href="#/clock" data-route="clock">
@@ -214,6 +213,9 @@
         </a>
 
         <p class="nav-label">参数配置</p>
+        <a class="nav-item" href="#/pond-profile" data-route="pond-profile">
+          <svg class="icon"><use href="#i-list"></use></svg><span>塘口档案</span>
+        </a>
         <a class="nav-item" href="#/pond" data-route="pond">
           <svg class="icon"><use href="#i-sliders"></use></svg><span>水体参数</span>
         </a>
@@ -249,7 +251,7 @@
           <svg class="icon"><use href="#i-activity"></use></svg>
           <span>水质在线监测<br>数据每秒刷新</span>
         </div>
-        <span class="version">AquaGuard v1.18</span>
+        <span class="version">AquaGuard v1.19</span>
       </div>
     </aside>
     <div class="sidebar-scrim" id="sidebarScrim" hidden></div>
@@ -307,12 +309,13 @@
         <section class="view" id="view-overview" data-view="overview"></section>
         <section class="view" id="view-clock" data-view="clock"></section>
         <section class="view" id="view-pond" data-view="pond"></section>
+        <section class="view" id="view-pond-profile" data-view="pond-profile"></section>
+        <section class="view" id="view-pond-apply" data-view="pond-apply"></section>
         <section class="view" id="view-aerator" data-view="aerator"></section>
         <section class="view" id="view-electricity" data-view="electricity"></section>
         <section class="view" id="view-history" data-view="history"></section>
         <section class="view" id="view-metric-do" data-view="metric-do"></section>
-        <section class="view" id="view-metric-temp" data-view="metric-temp"></section>
-        <section class="view" id="view-metric-ph" data-view="metric-ph"></section>
+        <section class="view" id="view-water" data-view="water"></section>
         <section class="view" id="view-alerts" data-view="alerts"></section>
         <section class="view" id="view-logs" data-view="logs"></section>
         <section class="view" id="view-ponds" data-view="ponds"></section>
@@ -326,10 +329,10 @@
   <div id="assistantRoot"></div>
   <div id="commandRoot"></div>
 
-  <script src="assets/api.js?v=20261117-14"></script>
+  <script src="assets/api.js?v=20261125-1"></script>
   <script src="assets/ui.js?v=20261117-1"></script>
   <script src="assets/chart.js?v=20261115-5"></script>
-  <script src="assets/metric.js?v=20261117-1"></script>
-  <script src="assets/app.js?v=20261117-18"></script>
+  <script src="assets/metric.js?v=20261125-4"></script>
+  <script src="assets/app.js?v=20261126-1"></script>
 </body>
 </html>

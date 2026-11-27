@@ -523,3 +523,86 @@
   .login-alert { animation: none; }
   .login-submit:hover { transform: none; }
 }
+
+/* ---------------- 用户端 / 管理端 入口切换 ---------------- */
+.portal-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 22px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.portal-tab {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  align-content: center;
+  gap: 1px 8px;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.18s;
+}
+
+.portal-tab .icon {
+  grid-row: 1 / 3;
+  align-self: center;
+  width: 18px;
+  height: 18px;
+}
+
+.portal-tab span {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.portal-tab em {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-style: normal;
+}
+
+.portal-tab:hover { background: rgba(18, 101, 122, 0.05); }
+
+.portal-tab.active {
+  border-color: rgba(18, 101, 122, 0.35);
+  background: var(--surface);
+  box-shadow: 0 2px 10px rgba(18, 101, 122, 0.10);
+}
+
+.portal-tab.active span { color: var(--primary-strong); }
+.portal-tab.active .icon { color: var(--primary); }
+
+/* 演示账号快捷填入 */
+.login-demo {
+  margin-right: 10px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--primary-strong);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.login-demo:hover { border-color: var(--primary); background: var(--primary-soft); }
+
+/* 构建版本，便于确认前端是不是最新 */
+.login-build {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-align: center;
+  opacity: 0.75;
+}

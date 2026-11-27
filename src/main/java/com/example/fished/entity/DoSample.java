@@ -22,6 +22,8 @@ public class DoSample implements Serializable {
     private BigDecimal temperature;
     /** pH 辅助水质指标。 */
     private BigDecimal phValue;
+    /** 氨氮 mg/L（辅助水质指标）。 */
+    private BigDecimal ammonia;
     private Boolean aeratorOn;
 
     @TableField(fill= FieldFill.INSERT)

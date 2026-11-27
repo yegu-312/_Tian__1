@@ -26,17 +26,28 @@ public class AuthServiceImpl implements AuthService {
     private static final int PASSWORD_MAX = 64;
 
     private final SysUserMapper sysUserMapper;
+    private final com.example.fished.service.PlatformService platformService;
 
     @Value("${app.auth.registration-enabled:true}")
     private boolean registrationEnabled;
 
-    public AuthServiceImpl(SysUserMapper sysUserMapper) {
+    public AuthServiceImpl(SysUserMapper sysUserMapper,
+                           com.example.fished.service.PlatformService platformService) {
+        this.platformService = platformService;
         this.sysUserMapper = sysUserMapper;
     }
 
+    /** 去掉首尾空白，包括全角空格与不换行空格 */
+    private static String cleanInput(String raw) {
+        String value = raw.replace("\u3000", " ").replace("\u00A0", " ");
+        return value.strip();
+    }
+
     @Override
-    public LoginVO login(String username, String password) {
-        String name = username == null ? "" : username.trim();
+    public LoginVO login(String username, String password, String portal) {
+        // 中文输入法容易带出全角空格(U+3000)和不换行空格(U+00A0)，trim() 去不掉，
+        // 会让"看起来没问题的账号"查不到人，这里统一清掉
+        String name = username == null ? "" : cleanInput(username);
         if (!StringUtils.hasText(name) || password == null) {
             throw new BusinessException(ResultCodeEnum.UNAUTHORIZED.getCode(), "用户名或密码错误");
         }
@@ -51,13 +62,24 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException(ResultCodeEnum.UNAUTHORIZED.getCode(), "用户名或密码错误");
         }
 
+        // 登录入口与账号角色必须匹配：管理员不能从用户端进，养殖户也不能从管理端进
+        if ("admin".equalsIgnoreCase(portal) && !"admin".equalsIgnoreCase(user.getRole())) {
+            log.warn("登录被拒：{} 不是管理员，却从管理端登录", user.getUsername());
+            throw new BusinessException(ResultCodeEnum.FORBIDDEN.getCode(), "该账号是养殖户，请从「养殖端」登录");
+        }
+        if ("user".equalsIgnoreCase(portal) && "admin".equalsIgnoreCase(user.getRole())) {
+            log.warn("登录被拒：{} 是管理员，却从用户端登录", user.getUsername());
+            throw new BusinessException(ResultCodeEnum.FORBIDDEN.getCode(), "管理员账号请从「管理端」登录");
+        }
+
         log.info("用户登录成功：{}（{}）", user.getUsername(), user.getRole());
         return new LoginVO(user.getId(), user.getUsername(), user.getDisplayName(), user.getRole());
     }
 
     @Override
     public LoginVO register(String username, String displayName, String password, String confirmPassword) {
-        if (!registrationEnabled) {
+        // 以管理端「系统设置」里的开关为准，配置项作为兜底
+        if (!registrationEnabled || !platformService.getBool("registration.enabled", true)) {
             throw new BusinessException(ResultCodeEnum.FAIL.getCode(), "当前未开放注册，请联系管理员");
         }
 
@@ -93,7 +115,7 @@ public class AuthServiceImpl implements AuthService {
         user.setSalt(salt);
         user.setPasswordHash(PasswordHasher.hash(password, salt));
         user.setDisplayName(display);
-        user.setRole("operator");
+        user.setRole("farmer");
         user.setEnabled(1);
 
         try {

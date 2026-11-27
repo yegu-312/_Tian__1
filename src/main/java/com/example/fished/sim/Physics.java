@@ -21,6 +21,14 @@ public final class Physics {
     public static final double PH_MAX = 9.50;
     private static final double PH_RELAX_PER_HOUR = 0.12;
 
+    /* ---------------- 辅助水质指标：氨氮 ---------------- */
+    /** 初始值，接近常规土塘的日常水平。 */
+    public static final double DEFAULT_AMMONIA = 0.35;
+
+    /** 氨氮：残饵与排泄物持续产生，硝化细菌在有氧条件下消耗。 */
+    private static final double AMMONIA_PRODUCE_PER_HOUR = 0.022;
+    private static final double AMMONIA_NITRIFY_PER_HOUR = 0.055;
+
     private Physics(){}
 
     public static double saturationDo(double temperature){
@@ -89,6 +97,20 @@ public final class Physics {
 
     public static double clampPh(double value) {
         return Math.max(PH_MIN, Math.min(PH_MAX, value));
+    }
+
+    /** 氨氮：温度越高产生越快，溶氧充足时硝化更快。 */
+    public static double nextAmmonia(double current, double waterTemperature, double doValue,
+                                     double dtHours, double noise) {
+        double tempFactor = Math.pow(Q10, (waterTemperature - REFERENCE_TEMPERATURE) / 10.0);
+        double oxygenFactor = clamp(doValue / 5.0, 0.15, 1.2);
+        double produce = AMMONIA_PRODUCE_PER_HOUR * tempFactor;
+        double remove = AMMONIA_NITRIFY_PER_HOUR * oxygenFactor * current;
+        return clamp(current + (produce - remove) * dtHours + noise, 0.02, 8.0);
+    }
+
+    private static double clamp(double value, double min, double max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     private static double hourOf(LocalDateTime time){

@@ -25,11 +25,208 @@ SET @power_column_exists = (
       AND column_name = 'aerator_power_kw'
 );
 SET @power_ddl = IF(@pond_config_exists > 0 AND @power_column_exists = 0,
-    'ALTER TABLE pond_config ADD COLUMN aerator_power_kw DECIMAL(6,2) NOT NULL DEFAULT 1.50 COMMENT ''增氧机额定功率(kW)'' AFTER aerator_rate',
+    'ALTER TABLE pond_config ADD COLUMN aerator_power_kw DECIMAL(6,2) NOT NULL DEFAULT 1.50 COMMENT ''增氧机额定功率(kW)'' AFTER aerator_rate''',
     'SELECT 1');
 PREPARE pond_power_stmt FROM @power_ddl;
 EXECUTE pond_power_stmt;
 DEALLOCATE PREPARE pond_power_stmt;
+
+-- pond_config 增加塘口档案字段（地址、面积、水深、模式、品种、放养、状态）。
+SET @pond_address_region_exists = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'pond_config'
+      AND column_name = 'address_region'
+);
+SET @pond_address_region_ddl = IF(@pond_config_exists > 0 AND @pond_address_region_exists = 0,
+    'ALTER TABLE pond_config ADD COLUMN address_region VARCHAR(64) DEFAULT NULL COMMENT ''地址（省市区）''',
+    'SELECT 1');
+PREPARE pond_address_region_stmt FROM @pond_address_region_ddl;
+EXECUTE pond_address_region_stmt;
+DEALLOCATE PREPARE pond_address_region_stmt;
+
+SET @pond_address_detail_exists = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'pond_config'
+      AND column_name = 'address_detail'
+);
+SET @pond_address_detail_ddl = IF(@pond_config_exists > 0 AND @pond_address_detail_exists = 0,
+    'ALTER TABLE pond_config ADD COLUMN address_detail VARCHAR(128) DEFAULT NULL COMMENT ''详细地址''',
+    'SELECT 1');
+PREPARE pond_address_detail_stmt FROM @pond_address_detail_ddl;
+EXECUTE pond_address_detail_stmt;
+DEALLOCATE PREPARE pond_address_detail_stmt;
+
+SET @pond_area_mu_exists = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'pond_config'
+      AND column_name = 'area_mu'
+);
+SET @pond_area_mu_ddl = IF(@pond_config_exists > 0 AND @pond_area_mu_exists = 0,
+    'ALTER TABLE pond_config ADD COLUMN area_mu DECIMAL(8,2) DEFAULT NULL COMMENT ''水面面积（亩）''',
+    'SELECT 1');
+PREPARE pond_area_mu_stmt FROM @pond_area_mu_ddl;
+EXECUTE pond_area_mu_stmt;
+DEALLOCATE PREPARE pond_area_mu_stmt;
+
+SET @pond_avg_depth_exists = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'pond_config'
+      AND column_name = 'avg_depth'
+);
+SET @pond_avg_depth_ddl = IF(@pond_config_exists > 0 AND @pond_avg_depth_exists = 0,
+    'ALTER TABLE pond_config ADD COLUMN avg_depth DECIMAL(5,2) DEFAULT NULL COMMENT ''平均水深（米）''',
+    'SELECT 1');
+PREPARE pond_avg_depth_stmt FROM @pond_avg_depth_ddl;
+EXECUTE pond_avg_depth_stmt;
+DEALLOCATE PREPARE pond_avg_depth_stmt;
+
+SET @pond_culture_mode_exists = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'pond_config'
+      AND column_name = 'culture_mode'
+);
+SET @pond_culture_mode_ddl = IF(@pond_config_exists > 0 AND @pond_culture_mode_exists = 0,
+    'ALTER TABLE pond_config ADD COLUMN culture_mode VARCHAR(16) DEFAULT NULL COMMENT ''养殖模式：土塘/高位池/工厂化/网箱''',
+    'SELECT 1');
+PREPARE pond_culture_mode_stmt FROM @pond_culture_mode_ddl;
+EXECUTE pond_culture_mode_stmt;
+DEALLOCATE PREPARE pond_culture_mode_stmt;
+
+SET @pond_water_source_exists = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'pond_config'
+      AND column_name = 'water_source'
+);
+SET @pond_water_source_ddl = IF(@pond_config_exists > 0 AND @pond_water_source_exists = 0,
+    'ALTER TABLE pond_config ADD COLUMN water_source VARCHAR(16) DEFAULT NULL COMMENT ''水源：河水/水库/井水/自来水/混合''',
+    'SELECT 1');
+PREPARE pond_water_source_stmt FROM @pond_water_source_ddl;
+EXECUTE pond_water_source_stmt;
+DEALLOCATE PREPARE pond_water_source_stmt;
+
+SET @pond_manager_exists = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'pond_config'
+      AND column_name = 'manager'
+);
+SET @pond_manager_ddl = IF(@pond_config_exists > 0 AND @pond_manager_exists = 0,
+    'ALTER TABLE pond_config ADD COLUMN manager VARCHAR(32) DEFAULT NULL COMMENT ''责任人''',
+    'SELECT 1');
+PREPARE pond_manager_stmt FROM @pond_manager_ddl;
+EXECUTE pond_manager_stmt;
+DEALLOCATE PREPARE pond_manager_stmt;
+
+SET @pond_species_exists = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'pond_config'
+      AND column_name = 'species'
+);
+SET @pond_species_ddl = IF(@pond_config_exists > 0 AND @pond_species_exists = 0,
+    'ALTER TABLE pond_config ADD COLUMN species VARCHAR(32) DEFAULT NULL COMMENT ''养殖品种''',
+    'SELECT 1');
+PREPARE pond_species_stmt FROM @pond_species_ddl;
+EXECUTE pond_species_stmt;
+DEALLOCATE PREPARE pond_species_stmt;
+
+SET @pond_fry_source_exists = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'pond_config'
+      AND column_name = 'fry_source'
+);
+SET @pond_fry_source_ddl = IF(@pond_config_exists > 0 AND @pond_fry_source_exists = 0,
+    'ALTER TABLE pond_config ADD COLUMN fry_source VARCHAR(64) DEFAULT NULL COMMENT ''苗种来源''',
+    'SELECT 1');
+PREPARE pond_fry_source_stmt FROM @pond_fry_source_ddl;
+EXECUTE pond_fry_source_stmt;
+DEALLOCATE PREPARE pond_fry_source_stmt;
+
+SET @pond_fry_count_exists = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'pond_config'
+      AND column_name = 'fry_count'
+);
+SET @pond_fry_count_ddl = IF(@pond_config_exists > 0 AND @pond_fry_count_exists = 0,
+    'ALTER TABLE pond_config ADD COLUMN fry_count INT DEFAULT NULL COMMENT ''放养数量（尾）''',
+    'SELECT 1');
+PREPARE pond_fry_count_stmt FROM @pond_fry_count_ddl;
+EXECUTE pond_fry_count_stmt;
+DEALLOCATE PREPARE pond_fry_count_stmt;
+
+SET @pond_stocking_date_exists = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'pond_config'
+      AND column_name = 'stocking_date'
+);
+SET @pond_stocking_date_ddl = IF(@pond_config_exists > 0 AND @pond_stocking_date_exists = 0,
+    'ALTER TABLE pond_config ADD COLUMN stocking_date DATE DEFAULT NULL COMMENT ''放养日期''',
+    'SELECT 1');
+PREPARE pond_stocking_date_stmt FROM @pond_stocking_date_ddl;
+EXECUTE pond_stocking_date_stmt;
+DEALLOCATE PREPARE pond_stocking_date_stmt;
+
+SET @pond_status_exists = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'pond_config'
+      AND column_name = 'status'
+);
+SET @pond_status_ddl = IF(@pond_config_exists > 0 AND @pond_status_exists = 0,
+    'ALTER TABLE pond_config ADD COLUMN status VARCHAR(12) DEFAULT ''在养'' COMMENT ''状态：在养/停养''',
+    'SELECT 1');
+PREPARE pond_status_stmt FROM @pond_status_ddl;
+EXECUTE pond_status_stmt;
+DEALLOCATE PREPARE pond_status_stmt;
+
+-- pond_config 增加归属与生命周期（多用户 + 审批流）
+SET @pond_owner_id_exists = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'pond_config'
+      AND column_name = 'owner_id'
+);
+SET @pond_owner_id_ddl = IF(@pond_config_exists > 0 AND @pond_owner_id_exists = 0,
+    'ALTER TABLE pond_config ADD COLUMN owner_id BIGINT DEFAULT NULL COMMENT ''归属用户 sys_user.id''',
+    'SELECT 1');
+PREPARE pond_owner_id_stmt FROM @pond_owner_id_ddl;
+EXECUTE pond_owner_id_stmt;
+DEALLOCATE PREPARE pond_owner_id_stmt;
+
+SET @pond_lifecycle_exists = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'pond_config'
+      AND column_name = 'lifecycle'
+);
+SET @pond_lifecycle_ddl = IF(@pond_config_exists > 0 AND @pond_lifecycle_exists = 0,
+    'ALTER TABLE pond_config ADD COLUMN lifecycle VARCHAR(16) DEFAULT ''active'' COMMENT ''draft/active/dispose_pending/rejected/closed''',
+    'SELECT 1');
+PREPARE pond_lifecycle_stmt FROM @pond_lifecycle_ddl;
+EXECUTE pond_lifecycle_stmt;
+DEALLOCATE PREPARE pond_lifecycle_stmt;
+
+-- 已有塘口回填：默认启用，归属第一个用户（没有用户时留空）
+UPDATE pond_config SET lifecycle = 'active' WHERE lifecycle IS NULL OR lifecycle = '';
+UPDATE pond_config SET owner_id = (SELECT id FROM sys_user ORDER BY id LIMIT 1)
+ WHERE owner_id IS NULL;
+
+-- 审批单据：建塘 / 弃置共用
+CREATE TABLE IF NOT EXISTS pond_apply (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    pond_id BIGINT NOT NULL COMMENT '塘口ID',
+    apply_type VARCHAR(16) NOT NULL COMMENT 'create/dispose',
+    status VARCHAR(16) NOT NULL DEFAULT 'pending' COMMENT 'pending/approved/rejected',
+    reason VARCHAR(255) DEFAULT NULL COMMENT '申请说明',
+    apply_by VARCHAR(64) DEFAULT NULL COMMENT '申请人',
+    apply_time DATETIME DEFAULT NULL COMMENT '申请时间',
+    review_by VARCHAR(64) DEFAULT NULL COMMENT '审批人',
+    review_time DATETIME DEFAULT NULL COMMENT '审批时间',
+    review_note VARCHAR(255) DEFAULT NULL COMMENT '审批意见',
+    create_time DATETIME DEFAULT NULL,
+    update_time DATETIME DEFAULT NULL,
+    is_deleted TINYINT DEFAULT 0,
+    PRIMARY KEY (id),
+    KEY idx_apply_status (status, apply_type),
+    KEY idx_apply_pond (pond_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='塘口审批单据';
+
+
 
 -- 历史采样表：记录溶氧、水温和增氧机状态；新库直接创建，已有库只补索引。
 CREATE TABLE IF NOT EXISTS do_sample (
@@ -39,6 +236,7 @@ CREATE TABLE IF NOT EXISTS do_sample (
     do_value DECIMAL(6, 2) DEFAULT NULL COMMENT '溶氧 mg/L',
     temperature DECIMAL(6, 2) DEFAULT NULL COMMENT '水温 ℃',
     ph_value DECIMAL(5, 2) DEFAULT NULL COMMENT 'pH',
+    ammonia DECIMAL(6, 3) DEFAULT NULL COMMENT '氨氮 mg/L',
     aerator_on TINYINT(1) NOT NULL DEFAULT 0 COMMENT '增氧机是否运行',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
@@ -74,3 +272,52 @@ SET @do_sample_ph_ddl = IF(@do_sample_exists > 0 AND @do_sample_ph_column_exists
 PREPARE do_sample_ph_stmt FROM @do_sample_ph_ddl;
 EXECUTE do_sample_ph_stmt;
 DEALLOCATE PREPARE do_sample_ph_stmt;
+
+-- 已有 do_sample 表补水质量列（氨氮 / 亚硝酸盐 / 浊度 / 盐度）。
+SET @do_sample_ammonia_exists = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'do_sample' AND column_name = 'ammonia'
+);
+SET @do_sample_ammonia_ddl = IF(@do_sample_exists > 0 AND @do_sample_ammonia_exists = 0,
+    'ALTER TABLE do_sample ADD COLUMN ammonia DECIMAL(6,3) DEFAULT NULL COMMENT ''氨氮 mg/L'' AFTER ph_value',
+    'SELECT 1');
+PREPARE do_sample_ammonia_stmt FROM @do_sample_ammonia_ddl;
+EXECUTE do_sample_ammonia_stmt;
+DEALLOCATE PREPARE do_sample_ammonia_stmt;
+
+-- 平台级配置（键值对）
+CREATE TABLE IF NOT EXISTS sys_config (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    config_key VARCHAR(64) NOT NULL COMMENT '配置键',
+    config_value VARCHAR(255) DEFAULT NULL COMMENT '配置值',
+    remark VARCHAR(255) DEFAULT NULL COMMENT '说明',
+    create_time DATETIME DEFAULT NULL,
+    update_time DATETIME DEFAULT NULL,
+    is_deleted TINYINT DEFAULT 0,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_config_key (config_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='平台配置';
+
+INSERT INTO sys_config (config_key, config_value, remark)
+SELECT 'registration.enabled', 'true', '是否开放养殖户自助注册'
+WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE config_key = 'registration.enabled');
+
+INSERT INTO sys_config (config_key, config_value, remark)
+SELECT 'history.retention.days', '31', '历史采样保留天数'
+WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE config_key = 'history.retention.days');
+
+-- 平台公告
+CREATE TABLE IF NOT EXISTS sys_notice (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    title VARCHAR(128) NOT NULL COMMENT '标题',
+    content VARCHAR(500) DEFAULT NULL COMMENT '正文',
+    level VARCHAR(16) DEFAULT 'info' COMMENT 'info/warn',
+    published TINYINT DEFAULT 1 COMMENT '1 发布 0 下架',
+    publish_by VARCHAR(64) DEFAULT NULL COMMENT '发布人',
+    publish_time DATETIME DEFAULT NULL COMMENT '发布时间',
+    create_time DATETIME DEFAULT NULL,
+    update_time DATETIME DEFAULT NULL,
+    is_deleted TINYINT DEFAULT 0,
+    PRIMARY KEY (id),
+    KEY idx_notice_published (published, publish_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='平台公告';

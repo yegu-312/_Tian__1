@@ -67,7 +67,7 @@ public class HistoryServiceImpl implements HistoryService {
         vo.setPoints(result.points().stream()
                 .map(point -> new HistorySeriesVO.Point(
                         point.time(), point.doValue(), point.temperature(),
-                        point.aeratorOn(), point.ph()))
+                        point.aeratorOn(), point.ph(), point.ammonia()))
                 .toList());
         return vo;
     }
@@ -76,12 +76,13 @@ public class HistoryServiceImpl implements HistoryService {
     public CsvExport export(HistoryQueryDTO query) {
         HistorySeriesVO vo = series(query);
         StringBuilder csv = new StringBuilder();
-        csv.append((char) 0xFEFF).append("时间,溶氧(mg/L),水温(℃),pH,增氧机状态\n");
+        csv.append((char) 0xFEFF).append("时间,溶氧(mg/L),水温(℃),pH,氨氮(mg/L),增氧机状态\n");
         for (HistorySeriesVO.Point point : vo.getPoints()) {
             csv.append(point.time().format(INPUT_TIME)).append(',')
                     .append(String.format(Locale.ROOT, "%.2f", point.doValue())).append(',')
                     .append(String.format(Locale.ROOT, "%.2f", point.temperature())).append(',')
                     .append(point.ph() > 0 ? String.format(Locale.ROOT, "%.2f", point.ph()) : "").append(',')
+                    .append(point.ammonia() > 0 ? String.format(Locale.ROOT, "%.3f", point.ammonia()) : "").append(',')
                     .append(point.aeratorOn() ? "开启" : "关闭").append('\n');
         }
         String filename = "history-pond" + vo.getPondId() + "-"

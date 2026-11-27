@@ -3147,3 +3147,205 @@ td.num .cell-sub {
 .side-col > .card > :last-child {
   margin-top: auto;
 }
+
+/* ==========================================================================
+   水质检测页
+   ========================================================================== */
+.water-note {
+  margin: -6px 0 16px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+/* 水质检测页：图表卡按内容高度，不套用总览的高卡片 */
+#view-water .chart-card { min-height: 0; }
+#view-water .metric-chart { min-height: 200px; }
+
+/* 表单分组标题（塘口档案 / 水体模型参数） */
+.form-section {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 6px 0 -2px;
+  padding-bottom: 7px;
+  border-bottom: 1px dashed var(--border);
+}
+.form-section span {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.form-section em {
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+/* 鱼塘卡片上的档案摘要行 */
+.pond-card-meta {
+  margin-top: 10px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   水质检测页 · 三图并排
+   ========================================================================== */
+.water-charts-card .card-head { align-items: center; }
+
+.water-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.water-mini {
+  padding: 10px 12px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.water-mini-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.water-mini-head .name {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.water-mini-head .now {
+  font-family: "Consolas", "Menlo", monospace;
+  font-size: 17px;
+  color: var(--primary-strong);
+}
+
+.water-mini-head .unit {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.mini-seg {
+  margin-left: auto;
+  padding: 2px;
+}
+
+.mini-seg .chip {
+  padding: 2px 9px;
+  font-size: 10.5px;
+}
+
+.mini-chart { min-height: 130px; }
+
+.mini-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@media (max-width: 1180px) {
+  .water-chart-grid { grid-template-columns: 1fr; }
+}
+
+/* 筛选卡里的说明文字与鱼塘选择同一行 */
+.metric-filter-card .filters .history-hint {
+  margin: 0;
+  align-self: center;
+}
+
+/* 指标分析页：时间范围 + 图表形态放进图表卡右上 */
+.metric-chart-card .card-head { align-items: center; gap: 12px; }
+
+.metric-chart-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.metric-chart-controls .segmented { padding: 2px; }
+
+.metric-chart-controls .chip {
+  padding: 3px 10px;
+  font-size: 11px;
+}
+
+/* 明细表：把异常数值直接标出来 */
+td.cell-flag { font-weight: 600; }
+td.cell-flag.warn { color: var(--warning); background: var(--warning-soft); }
+td.cell-flag.bad { color: var(--danger); background: var(--danger-soft); }
+td.cell-flag .cell-sub { color: inherit; opacity: 0.7; }
+
+/* 审核中 / 已弃置的塘口提示 */
+.apply-lock-hint {
+  margin-bottom: 12px;
+  padding: 10px 13px;
+  border: 1px solid rgba(184, 115, 10, 0.28);
+  border-left: 3px solid var(--warning);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: #6b4a08;
+  font-size: 11.5px;
+}
+
+/* 用户端公告横幅 */
+.notice-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 11px 14px;
+  border: 1px solid rgba(18, 101, 122, 0.25);
+  border-left: 3px solid var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  color: #0f3d4c;
+}
+
+.notice-banner.warn {
+  border-color: rgba(184, 115, 10, 0.3);
+  border-left-color: var(--warning);
+  background: var(--warning-soft);
+  color: #6b4a08;
+}
+
+.notice-banner strong { font-size: 12px; }
+.notice-banner p { margin: 2px 0 0; font-size: 11.5px; opacity: 0.85; }
+.notice-banner .notice-close {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.6;
+}
+.notice-banner .notice-close:hover { opacity: 1; }
+
+/* 管理员在用户端时，品牌区可点回管理端 */
+.brand-link { cursor: pointer; }
+.brand-link:hover { background: rgba(255, 255, 255, 0.06); }
+.brand-link::after {
+  content: "→ 管理端";
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(234, 247, 251, 0.9);
+  font-size: 9.5px;
+  white-space: nowrap;
+}

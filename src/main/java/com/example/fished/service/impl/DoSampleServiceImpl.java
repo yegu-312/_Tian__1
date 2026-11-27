@@ -34,6 +34,7 @@ public class DoSampleServiceImpl extends ServiceImpl<DoSampleMapper, DoSample>im
         row.setDoValue(BigDecimal.valueOf(point.doValue()));
         row.setTemperature(BigDecimal.valueOf(point.temperature()));
         row.setPhValue(BigDecimal.valueOf(point.ph()));
+        row.setAmmonia(BigDecimal.valueOf(point.ammonia()));
         row.setAeratorOn(point.aeratorOn());
         return row;
     }

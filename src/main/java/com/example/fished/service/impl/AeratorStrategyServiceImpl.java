@@ -30,11 +30,15 @@ public class AeratorStrategyServiceImpl extends ServiceImpl<AeratorStrategyMappe
     //重新加载参数
     private final SimReloadService simReloadService;
     private final OperationLogService operationLogService;
+    private final com.example.fished.service.PondAccessService accessService;
 
-    public AeratorStrategyServiceImpl(SimSettingMapper settingMapper, SimReloadService simReloadService,OperationLogService operationLogService) {
+    public AeratorStrategyServiceImpl(SimSettingMapper settingMapper, SimReloadService simReloadService,
+                                      OperationLogService operationLogService,
+                                      com.example.fished.service.PondAccessService accessService) {
         this.settingMapper = settingMapper;
         this.simReloadService = simReloadService;
         this.operationLogService = operationLogService;
+        this.accessService = accessService;
     }
 
     @Override
@@ -44,6 +48,8 @@ public class AeratorStrategyServiceImpl extends ServiceImpl<AeratorStrategyMappe
   //更新策略
     @Override
     public StrategyVO updateStrategy(Long pondId, StrategyUpdateDTO dto, String operator) {
+        // 只读模式：管理员查看他人塘口时不能改策略
+        accessService.requireOwner(pondId);
         AeratorStrategy entity = requireStrategy(pondId);
 
         StrategyParams checked = new StrategyParams(

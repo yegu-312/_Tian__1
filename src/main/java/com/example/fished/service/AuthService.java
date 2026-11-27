@@ -7,7 +7,7 @@ public interface AuthService {
     /**
      * 校验用户名和密码，成功返回脱敏后的用户信息。
      */
-    LoginVO login(String username, String password);
+    LoginVO login(String username, String password, String portal);
 
     /**
      * 注册新账号（角色固定为 operator），成功返回可直接登录的用户信息。

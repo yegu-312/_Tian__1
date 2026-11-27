@@ -1,0 +1,274 @@
+package com.example.fished.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.example.fished.common.BusinessException;
+import com.example.fished.common.PageResult;
+import com.example.fished.common.ResultCodeEnum;
+import com.example.fished.common.UserContext;
+import com.example.fished.common.enums.ApplyStatusEnum;
+import com.example.fished.common.enums.ApplyTypeEnum;
+import com.example.fished.dto.PondApplyDTO;
+import com.example.fished.entity.PondApply;
+import com.example.fished.entity.PondConfig;
+import com.example.fished.entity.SysUser;
+import com.example.fished.mapper.PondApplyMapper;
+import com.example.fished.mapper.PondConfigMapper;
+import com.example.fished.mapper.SysUserMapper;
+import com.example.fished.service.PondAccessService;
+import com.example.fished.service.PondApplyService;
+import com.example.fished.sim.PondManager;
+import com.example.fished.vo.PondApplyVO;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** 塘口审批实现：建塘进草稿，审批通过后才启动仿真 */
+@Slf4j
+@Service
+public class PondApplyServiceImpl implements PondApplyService {
+
+    private final PondApplyMapper applyMapper;
+    private final PondConfigMapper pondConfigMapper;
+    private final SysUserMapper sysUserMapper;
+    private final PondManager pondManager;
+    private final PondAccessService accessService;
+
+    public PondApplyServiceImpl(PondApplyMapper applyMapper,
+                                PondConfigMapper pondConfigMapper,
+                                SysUserMapper sysUserMapper,
+                                PondManager pondManager,
+                                PondAccessService accessService) {
+        this.applyMapper = applyMapper;
+        this.pondConfigMapper = pondConfigMapper;
+        this.sysUserMapper = sysUserMapper;
+        this.pondManager = pondManager;
+        this.accessService = accessService;
+    }
+
+    @Override
+    @Transactional
+    public Long applyCreate(PondApplyDTO dto, String operator) {
+        String name = dto.getPondName() == null ? "" : dto.getPondName().trim();
+        if (name.isEmpty()) {
+            throw new BusinessException("鱼塘名称不能为空");
+        }
+        Long sameName = pondConfigMapper.selectCount(
+                new LambdaQueryWrapper<PondConfig>().eq(PondConfig::getPondName, name));
+        if (sameName != null && sameName > 0) {
+            throw new BusinessException("鱼塘名称已存在：" + name);
+        }
+
+        PondConfig config = toEntity(dto);
+        config.setPondName(name);
+        config.setOwnerId(UserContext.requireUserId());
+        PondConfig saved = pondManager.insertDraft(config);
+
+        PondApply apply = newApply(saved.getId(), ApplyTypeEnum.CREATE, dto.getReason(), operator);
+        applyMapper.insert(apply);
+
+        log.info("建塘申请：塘口 #{}（{}），申请人 {}", saved.getId(), name, operator);
+        return saved.getId();
+    }
+
+    @Override
+    @Transactional
+    public Long applyDispose(Long pondId, String reason, String operator) {
+        if (reason == null || reason.trim().isEmpty()) {
+            throw new BusinessException("请填写弃置原因");
+        }
+        PondConfig config = accessService.requireVisible(pondId);
+        if (!"active".equals(config.getLifecycle())) {
+            throw new BusinessException("只有正常在养的塘口才能申请弃置");
+        }
+        Long pending = applyMapper.selectCount(new LambdaQueryWrapper<PondApply>()
+                .eq(PondApply::getPondId, pondId)
+                .eq(PondApply::getStatus, ApplyStatusEnum.PENDING.getCode()));
+        if (pending != null && pending > 0) {
+            throw new BusinessException("该塘口已有待审核的申请，请等待处理");
+        }
+
+        pondManager.setLifecycle(pondId, "dispose_pending");
+        PondApply apply = newApply(pondId, ApplyTypeEnum.DISPOSE, reason.trim(), operator);
+        applyMapper.insert(apply);
+
+        log.info("弃置申请：塘口 #{}，原因：{}，申请人 {}", pondId, reason.trim(), operator);
+        return apply.getId();
+    }
+
+    @Override
+    public PondApplyVO latestOf(Long pondId) {
+        if (pondId == null) return null;
+        PondApply apply = applyMapper.selectOne(new LambdaQueryWrapper<PondApply>()
+                .eq(PondApply::getPondId, pondId)
+                .orderByDesc(PondApply::getId)
+                .last("LIMIT 1"));
+        if (apply == null) return null;
+        PondConfig pond = pondConfigMapper.selectById(pondId);
+        return PondApplyVO.from(apply, pond, null);
+    }
+
+    @Override
+    public List<PondApplyVO> listByApplicant(String username) {
+        if (username == null || username.isBlank()) {
+            return List.of();
+        }
+        return applyMapper.selectList(new LambdaQueryWrapper<PondApply>()
+                        .eq(PondApply::getApplyBy, username)
+                        .orderByDesc(PondApply::getId)
+                        .last("LIMIT 20"))
+                .stream()
+                .map(a -> PondApplyVO.from(a, pondConfigMapper.selectById(a.getPondId()), username))
+                .toList();
+    }
+
+    @Override
+    public List<PondApplyVO> myApplies() {
+        String me = UserContext.username();
+        List<PondApply> list = applyMapper.selectList(new LambdaQueryWrapper<PondApply>()
+                .eq(PondApply::getApplyBy, me)
+                .orderByDesc(PondApply::getId)
+                .last("LIMIT 50"));
+        return list.stream()
+                .map(a -> PondApplyVO.from(a, pondConfigMapper.selectById(a.getPondId()), null))
+                .toList();
+    }
+
+    @Override
+    public PageResult<PondApplyVO> pageQuery(String status, String applyType, int page, int size) {
+        accessService.requireAdmin();
+        Page<PondApply> p = applyMapper.selectPage(new Page<>(page, size),
+                new LambdaQueryWrapper<PondApply>()
+                        .eq(status != null && !status.isBlank(), PondApply::getStatus, status)
+                        .eq(applyType != null && !applyType.isBlank(), PondApply::getApplyType, applyType)
+                        .orderByAsc(PondApply::getStatus)
+                        .orderByDesc(PondApply::getId));
+
+        Map<Long, String> pondNames = new HashMap<>();
+        Map<Long, PondConfig> ponds = new HashMap<>();
+        Map<Long, String> owners = new HashMap<>();
+        for (PondApply apply : p.getRecords()) {
+            PondConfig pond = pondConfigMapper.selectById(apply.getPondId());
+            if (pond != null) {
+                ponds.put(pond.getId(), pond);
+                pondNames.put(pond.getId(), pond.getPondName());
+                if (pond.getOwnerId() != null && !owners.containsKey(pond.getOwnerId())) {
+                    SysUser owner = sysUserMapper.selectById(pond.getOwnerId());
+                    owners.put(pond.getOwnerId(), owner == null ? null : owner.getUsername());
+                }
+            }
+        }
+        List<PondApplyVO> vos = p.getRecords().stream()
+                .map(a -> {
+                    PondConfig pond = ponds.get(a.getPondId());
+                    String ownerName = pond == null || pond.getOwnerId() == null ? null : owners.get(pond.getOwnerId());
+                    return PondApplyVO.from(a, pond, ownerName);
+                })
+                .toList();
+        return PageResult.of(p, vos);
+    }
+
+    @Override
+    public long pendingCount() {
+        accessService.requireAdmin();
+        Long count = applyMapper.selectCount(new LambdaQueryWrapper<PondApply>()
+                .eq(PondApply::getStatus, ApplyStatusEnum.PENDING.getCode()));
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    @Transactional
+    public void approve(Long applyId, String operator) {
+        accessService.requireAdmin();
+        PondApply apply = requirePending(applyId);
+
+        if (ApplyTypeEnum.CREATE.getCode().equals(apply.getApplyType())) {
+            pondManager.activate(apply.getPondId());
+        } else {
+            pondManager.deactivate(apply.getPondId());
+        }
+
+        apply.setStatus(ApplyStatusEnum.APPROVED.getCode());
+        apply.setReviewBy(operator);
+        apply.setReviewTime(LocalDateTime.now());
+        applyMapper.updateById(apply);
+        log.info("审批通过 #{}（{}）", applyId, apply.getApplyType());
+    }
+
+    @Override
+    @Transactional
+    public void reject(Long applyId, String note, String operator) {
+        accessService.requireAdmin();
+        if (note == null || note.trim().isEmpty()) {
+            throw new BusinessException("驳回时请填写意见");
+        }
+        PondApply apply = requirePending(applyId);
+
+        if (ApplyTypeEnum.CREATE.getCode().equals(apply.getApplyType())) {
+            pondManager.setLifecycle(apply.getPondId(), "rejected");
+        } else {
+            pondManager.setLifecycle(apply.getPondId(), "active");
+        }
+
+        apply.setStatus(ApplyStatusEnum.REJECTED.getCode());
+        apply.setReviewBy(operator);
+        apply.setReviewTime(LocalDateTime.now());
+        apply.setReviewNote(note.trim());
+        applyMapper.updateById(apply);
+        log.info("审批驳回 #{}（{}）：{}", applyId, apply.getApplyType(), note.trim());
+    }
+
+    private PondApply requirePending(Long applyId) {
+        PondApply apply = applyId == null ? null : applyMapper.selectById(applyId);
+        if (apply == null) {
+            throw new BusinessException("审批单不存在：" + applyId);
+        }
+        if (!ApplyStatusEnum.PENDING.getCode().equals(apply.getStatus())) {
+            throw new BusinessException("该申请已处理过，无需重复操作");
+        }
+        return apply;
+    }
+
+    private PondApply newApply(Long pondId, ApplyTypeEnum type, String reason, String operator) {
+        PondApply apply = new PondApply();
+        apply.setPondId(pondId);
+        apply.setApplyType(type.getCode());
+        apply.setStatus(ApplyStatusEnum.PENDING.getCode());
+        apply.setReason(reason);
+        apply.setApplyBy(operator);
+        apply.setApplyTime(LocalDateTime.now());
+        return apply;
+    }
+
+    /** DTO -> 实体，字段与水体参数页保持一致 */
+    private PondConfig toEntity(PondApplyDTO dto) {
+        PondConfig config = new PondConfig();
+        config.setTemperatureMode(dto.getTemperatureMode());
+        config.setBaseTemperature(dto.getBaseTemperature());
+        config.setDailyAmplitude(dto.getDailyAmplitude());
+        config.setDoMin(dto.getDoMin());
+        config.setDoMax(dto.getDoMax());
+        config.setProduceCoefficient(dto.getProduceCoefficient());
+        config.setConsumeCoefficient(dto.getConsumeCoefficient());
+        config.setAeratorRate(dto.getAeratorRate());
+        config.setAeratorPowerKw(dto.getAeratorPowerKw());
+
+        config.setAddressRegion(dto.getAddressRegion());
+        config.setAddressDetail(dto.getAddressDetail());
+        config.setAreaMu(dto.getAreaMu());
+        config.setAvgDepth(dto.getAvgDepth());
+        config.setCultureMode(dto.getCultureMode());
+        config.setWaterSource(dto.getWaterSource());
+        config.setManager(dto.getManager());
+        config.setSpecies(dto.getSpecies());
+        config.setFrySource(dto.getFrySource());
+        config.setFryCount(dto.getFryCount());
+        config.setStockingDate(dto.getStockingDate());
+        return config;
+    }
+}

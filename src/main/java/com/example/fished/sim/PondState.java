@@ -11,6 +11,8 @@ public class PondState {
     private double doValue;
     private double temperature;
     private double phValue;
+    /** 辅助水质指标，不参与增氧决策，只用于水质检测展示。 */
+    private double ammonia;
     private boolean aeratorOn;
     private boolean paused;
     private int speed;
@@ -35,6 +37,7 @@ public class PondState {
         this.doValue = initialDo;
         this.temperature = initialTemperature;
         this.phValue = Physics.DEFAULT_PH;
+        this.ammonia = Physics.DEFAULT_AMMONIA;
         this.paused = false;
         this.speed = 1;
         this.elapsedMinutes = 0L;

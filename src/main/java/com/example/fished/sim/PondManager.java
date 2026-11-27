@@ -77,6 +77,11 @@ public class PondManager {
         }
 
         for (PondConfig config : configs) {
+            // 待审 / 已弃置的塘口不启动仿真
+            if (config.getLifecycle() != null && !"active".equals(config.getLifecycle())) {
+                log.info("鱼塘 #{} 当前状态为 {}，跳过引擎启动", config.getId(), config.getLifecycle());
+                continue;
+            }
             try {
                 register(config);
             } catch (Exception e) {
@@ -168,6 +173,19 @@ public class PondManager {
                     "id", "createTime", "updateTime", "isDelete");
         }
         config.setPondName(name);
+        // 塘口档案属于这口塘自己，不能从别的塘复制过来
+        config.setAddressRegion(null);
+        config.setAddressDetail(null);
+        config.setAreaMu(null);
+        config.setAvgDepth(null);
+        config.setCultureMode(null);
+        config.setWaterSource(null);
+        config.setManager(null);
+        config.setSpecies(null);
+        config.setFrySource(null);
+        config.setFryCount(null);
+        config.setStockingDate(null);
+        config.setStatus("在养");
         pondConfigMapper.insert(config);
 
         Long pondId = config.getId();
@@ -215,6 +233,63 @@ public class PondManager {
         engines.remove(pondId);
         pondNames.remove(pondId);
         log.info("已删除鱼塘 #{}（{}）及其策略、设置、告警、采样与增氧日志", pondId, name);
+    }
+
+    /**
+     * 插入一条塘口记录（建塘申请用）：只落库与建默认策略/设置，不启动引擎。
+     * 审批通过后由 activate() 启动。
+     */
+    @Transactional
+    public synchronized PondConfig insertDraft(PondConfig config) {
+        config.setLifecycle("draft");
+        if (config.getStatus() == null || config.getStatus().isBlank()) {
+            config.setStatus("在养");
+        }
+        pondConfigMapper.insert(config);
+
+        AeratorStrategy strategy = new AeratorStrategy();
+        strategy.setPondId(config.getId());
+        strategyMapper.insert(strategy);
+
+        SimSetting setting = new SimSetting();
+        setting.setPondId(config.getId());
+        settingMapper.insert(setting);
+
+        log.info("塘口 #{}（{}）已创建为草稿，等待审批", config.getId(), config.getPondName());
+        return pondConfigMapper.selectById(config.getId());
+    }
+
+    /** 审批通过：塘口进入在养状态并启动引擎 */
+    @Transactional
+    public synchronized void activate(Long pondId) {
+        PondConfig config = requireConfig(pondId);
+        config.setLifecycle("active");
+        config.setStatus("在养");
+        pondConfigMapper.updateById(config);
+        if (!engines.containsKey(pondId)) {
+            register(pondConfigMapper.selectById(pondId));
+        }
+        log.info("塘口 #{}（{}）审批通过，引擎已启动", pondId, config.getPondName());
+    }
+
+    /** 弃置通过：停掉引擎，塘口不再参与仿真 */
+    @Transactional
+    public synchronized void deactivate(Long pondId) {
+        PondConfig config = requireConfig(pondId);
+        config.setLifecycle("closed");
+        config.setStatus("停养");
+        pondConfigMapper.updateById(config);
+        engines.remove(pondId);
+        pondNames.remove(pondId);
+        log.info("塘口 #{}（{}）已弃置，引擎已停止", pondId, config.getPondName());
+    }
+
+    /** 只改状态，不动引擎（驳回建塘、驳回弃置时用） */
+    @Transactional
+    public synchronized void setLifecycle(Long pondId, String lifecycle) {
+        PondConfig config = requireConfig(pondId);
+        config.setLifecycle(lifecycle);
+        pondConfigMapper.updateById(config);
     }
 
     private void register(PondConfig config) {

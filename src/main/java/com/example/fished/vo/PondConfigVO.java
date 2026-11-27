@@ -6,6 +6,7 @@ import lombok.Data;
 import org.springframework.beans.BeanUtils;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 //鱼塘配置的视图对象
 @Data
 public class PondConfigVO {
@@ -21,6 +22,24 @@ public class PondConfigVO {
     private BigDecimal consumeCoefficient;
     private BigDecimal aeratorRate;
     private BigDecimal aeratorPowerKw;
+
+    /* 塘口档案 */
+    private String addressRegion;
+    private String addressDetail;
+    private BigDecimal areaMu;
+    private BigDecimal avgDepth;
+    private String cultureMode;
+    private String waterSource;
+    private String manager;
+    private String species;
+    private String frySource;
+    private Integer fryCount;
+    private LocalDate stockingDate;
+    private String status;
+
+    /** 归属用户与生命周期，前端据此禁用操作 */
+    private Long ownerId;
+    private String lifecycle;
 
     public static PondConfigVO from(PondConfig entity){
         PondConfigVO vo = new PondConfigVO();

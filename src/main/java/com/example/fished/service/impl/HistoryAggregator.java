@@ -125,7 +125,8 @@ final class HistoryAggregator {
             points.add(new Point(time, round2(bucket.sumDo / bucket.countDo),
                     bucket.countTemp == 0 ? 0 : round2(bucket.sumTemp / bucket.countTemp),
                     bucket.anyOn,
-                    bucket.countPh == 0 ? 0 : round2(bucket.sumPh / bucket.countPh)));
+                    bucket.countPh == 0 ? 0 : round2(bucket.sumPh / bucket.countPh),
+                    bucket.countAmmonia == 0 ? 0 : round3(bucket.sumAmmonia / bucket.countAmmonia)));
         }
 
         return new Result(bucketMinutes, samples.size(), summary, points);
@@ -158,13 +159,19 @@ final class HistoryAggregator {
         return Math.round(value * 100.0) / 100.0;
     }
 
+    private static double round3(double value) {
+        return Math.round(value * 1000.0) / 1000.0;
+    }
+
     private static final class Bucket {
         private double sumDo;
         private double sumTemp;
         private double sumPh;
+        private double sumAmmonia;
         private int countDo;
         private int countTemp;
         private int countPh;
+        private int countAmmonia;
         private boolean anyOn;
 
         private void add(DoSample sample) {
@@ -179,6 +186,10 @@ final class HistoryAggregator {
             if (sample.getPhValue() != null) {
                 sumPh += sample.getPhValue().doubleValue();
                 countPh++;
+            }
+            if (sample.getAmmonia() != null) {
+                sumAmmonia += sample.getAmmonia().doubleValue();
+                countAmmonia++;
             }
             if (Boolean.TRUE.equals(sample.getAeratorOn())) {
                 anyOn = true;
@@ -197,6 +208,6 @@ final class HistoryAggregator {
     }
 
     record Point(LocalDateTime time, double doValue, double temperature,
-                 boolean aeratorOn, double ph) {
+                 boolean aeratorOn, double ph, double ammonia) {
     }
 }

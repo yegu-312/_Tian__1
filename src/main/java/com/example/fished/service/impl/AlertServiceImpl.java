@@ -25,9 +25,12 @@ import java.util.List;
 @Service
 public class AlertServiceImpl extends ServiceImpl<AlertMapper, Alert>implements AlertService {
     private final OperationLogService operationLogService;
+    private final com.example.fished.mapper.PondConfigMapper pondConfigMapper;
 
-    public AlertServiceImpl(OperationLogService operationLogService) {
+    public AlertServiceImpl(OperationLogService operationLogService,
+                            com.example.fished.mapper.PondConfigMapper pondConfigMapper) {
         this.operationLogService = operationLogService;
+        this.pondConfigMapper = pondConfigMapper;
     }
     //产生警告
     @Override
@@ -52,6 +55,9 @@ public class AlertServiceImpl extends ServiceImpl<AlertMapper, Alert>implements 
     public PageResult<AlertVO> pageQuery(AlertQueryDTO dto) {
         LambdaQueryWrapper<Alert> wrapper=new LambdaQueryWrapper<Alert>()
                 .eq(dto.getPondId() != null, Alert::getPondId, dto.getPondId())
+                // 管理员看全站，养殖户只看自己名下的塘口，避免看到别人的告警
+                .in(!com.example.fished.common.UserContext.isAdmin(),
+                        Alert::getPondId, myPondIds())
                 .eq(StringUtils.hasText(dto.getLevel()),Alert::getLevel,dto.getLevel())
                 .eq(StringUtils.hasText(dto.getStatus()),Alert::getStatus,dto.getStatus())
                 .eq(StringUtils.hasText(dto.getAlertType()),Alert::getAlertType,dto.getAlertType())
@@ -63,6 +69,21 @@ public class AlertServiceImpl extends ServiceImpl<AlertMapper, Alert>implements 
         List<AlertVO> vos = page.getRecords().stream().map(AlertVO::from).toList();
         return PageResult.of(page,vos);
     }
+    /** 当前用户名下的塘口 ID；没有塘口时返回一个不存在的 ID，避免查全表 */
+    private java.util.List<Long> myPondIds() {
+        Long userId = com.example.fished.common.UserContext.userId();
+        if (userId == null) {
+            return java.util.List.of(-1L);
+        }
+        java.util.List<Long> ids = pondConfigMapper.selectList(
+                        new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.example.fished.entity.PondConfig>()
+                                .eq(com.example.fished.entity.PondConfig::getOwnerId, userId))
+                .stream()
+                .map(com.example.fished.entity.PondConfig::getId)
+                .toList();
+        return ids.isEmpty() ? java.util.List.of(-1L) : ids;
+    }
+
     //确认警告情况
     @Override
     public void ack(Long id, String operator) {

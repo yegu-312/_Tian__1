@@ -294,10 +294,10 @@
 
     /* 登录与当前用户 */
     auth: {
-      login: function (username, password) {
+      login: function (username, password, portal) {
         return request('/auth/login', {
           method: 'POST',
-          body: { username: username, password: password },
+          body: { username: username, password: password, portal: portal || '' },
           suppressAuthRedirect: true
         });
       },
@@ -385,6 +385,27 @@
     },
 
     /* 水体参数 */
+    notices: {
+      active: function () {
+        return request('/notices/active');
+      }
+    },
+    applies: {
+      create: function (dto) {
+        return request('/pond-applies', { method: 'POST', body: dto });
+      },
+      dispose: function (pondId, reason) {
+        return request('/pond-applies/dispose/' + encodeURIComponent(pondId), {
+          method: 'POST', body: { reason: reason }
+        });
+      },
+      latest: function (pondId) {
+        return request('/pond-applies/latest', { params: { pondId: pondId } });
+      },
+      mine: function () {
+        return request('/pond-applies/mine');
+      }
+    },
     pond: {
       get: function (pondId) { return request('/pond/config', { params: { pondId: pondId } }); },
       update: function (dto, pondId) {
