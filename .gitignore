@@ -42,3 +42,13 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### 前端工程（Vue 3 + Vite）###
+frontend/node_modules/
+frontend/dist/
+frontend/tests/e2e/screenshots/
+frontend/*.log
+
+### 重构前的静态页备份（仅本地回滚用）###
+.backup-legacy-static/
+.backup-local-*/

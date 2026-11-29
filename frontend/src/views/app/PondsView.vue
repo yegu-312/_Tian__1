@@ -1,0 +1,187 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { storeToRefs } from 'pinia'
+import { usePondStore } from '@/stores/pond'
+import { useUiStore } from '@/stores/ui'
+import { monitorApi } from '@/api/farm'
+import type { PondRealtime } from '@/api/types'
+import { buildDoOption } from '@/utils/charts'
+import { clockTime, doLevel, doTone, num } from '@/utils/format'
+import EChart from '@/components/base/EChart.vue'
+import AppIcon from '@/components/base/AppIcon.vue'
+
+const pondStore = usePondStore()
+const ui = useUiStore()
+const { ponds, activeId, compareId } = storeToRefs(pondStore)
+
+const newName = ref('')
+const creating = ref(false)
+const compareData = ref<PondRealtime[]>([])
+const compareLoading = ref(false)
+
+const compareOptions = computed(() => ponds.value.filter((p) => p.id !== activeId.value))
+
+const compareCharts = computed(() =>
+  compareData.value.map((item) => ({
+    id: item.pondId,
+    name: item.pondName,
+    option: buildDoOption(item.realtime, { showPrediction: false }),
+  })),
+)
+
+async function create() {
+  const name = newName.value.trim()
+  if (!name) {
+    ui.warn('请填写鱼塘名称')
+    return
+  }
+  creating.value = true
+  try {
+    await pondStore.create(name)
+    newName.value = ''
+    ui.success('鱼塘已创建')
+  } catch (e) {
+    ui.error((e as Error).message)
+  } finally {
+    creating.value = false
+  }
+}
+
+async function remove(id: number, name: string) {
+  if (!window.confirm(`确定删除「${name}」？该塘的运行记录会一并移除。`)) return
+  try {
+    await pondStore.remove(id)
+    ui.success('鱼塘已删除')
+  } catch (e) {
+    ui.error((e as Error).message)
+  }
+}
+
+async function loadCompare() {
+  const ids = [activeId.value, compareId.value].filter((id): id is number => Boolean(id))
+  if (ids.length < 2) {
+    compareData.value = []
+    return
+  }
+  compareLoading.value = true
+  try {
+    compareData.value = await monitorApi.compare(ids, { historyLimit: 120 })
+  } catch (e) {
+    ui.error((e as Error).message)
+  } finally {
+    compareLoading.value = false
+  }
+}
+
+watch([activeId, compareId], loadCompare)
+onMounted(loadCompare)
+
+function levelOf(value: number) {
+  return doTone[doLevel(value)]
+}
+</script>
+
+<template>
+  <div class="page">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">全部鱼塘 <span class="tag">{{ ponds.length }}</span></div>
+        <div class="row">
+          <input v-model="newName" class="input" placeholder="新鱼塘名称" style="width: 200px" @keyup.enter="create" />
+          <button class="btn btn-primary" :disabled="creating" @click="create">
+            <AppIcon name="plus" :size="13" /> 新建
+          </button>
+        </div>
+      </div>
+      <div class="card-body flush">
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>鱼塘</th>
+                <th>溶氧</th>
+                <th>水温</th>
+                <th>鱼塘时间</th>
+                <th>状态</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="pond in ponds" :key="pond.id">
+                <td>
+                  <div class="row" style="gap: 6px">
+                    <strong>{{ pond.pondName }}</strong>
+                    <span v-if="pond.id === activeId" class="pill" data-tone="primary">当前</span>
+                  </div>
+                  <div class="small muted">{{ pond.species || '未填写品种' }} · {{ pond.areaMu ?? '—' }} 亩</div>
+                </td>
+                <td>
+                  <span class="num">{{ num(pond.currentDo) }}</span>
+                  <span class="pill" :data-tone="levelOf(pond.currentDo).tone" style="margin-left: 6px">
+                    {{ levelOf(pond.currentDo).text }}
+                  </span>
+                </td>
+                <td class="num">{{ num(pond.temperature) }} ℃</td>
+                <td class="num">{{ clockTime(pond.pondTime) }}</td>
+                <td>
+                  <span class="pill" :data-tone="pond.paused ? 'warning' : 'success'">
+                    {{ pond.paused ? '已暂停' : '运行中' }}
+                  </span>
+                  <div class="small muted">{{ pond.lifecycleDesc }}</div>
+                </td>
+                <td>
+                  <div class="row" style="gap: 6px">
+                    <button class="btn btn-sm" :disabled="pond.id === activeId" @click="pondStore.select(pond.id)">
+                      设为当前
+                    </button>
+                    <button
+                      class="btn btn-sm"
+                      :disabled="pond.id === activeId"
+                      @click="pondStore.selectCompare(compareId === pond.id ? null : pond.id)"
+                    >
+                      {{ compareId === pond.id ? '取消对比' : '对比' }}
+                    </button>
+                    <button class="btn btn-sm btn-danger" @click="remove(pond.id, pond.pondName)">删除</button>
+                  </div>
+                </td>
+              </tr>
+              <tr v-if="!ponds.length">
+                <td colspan="6"><div class="empty">还没有鱼塘，先在上方新建一口</div></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section v-if="compareId" class="card">
+      <div class="card-head">
+        <div class="card-title">双塘对比</div>
+        <span v-if="compareLoading" class="small muted">加载中…</span>
+        <select v-model.number="compareId" class="select" style="width: 200px">
+          <option :value="null">结束对比</option>
+          <option v-for="pond in compareOptions" :key="pond.id" :value="pond.id">{{ pond.pondName }}</option>
+        </select>
+      </div>
+      <div class="card-body">
+        <div class="grid grid-2">
+          <div v-for="chart in compareCharts" :key="chart.id">
+            <div class="row between" style="margin-bottom: 6px">
+              <strong style="font-size: 13px">{{ chart.name }}</strong>
+            </div>
+            <EChart :option="chart.option" height="240px" />
+          </div>
+        </div>
+        <p v-if="!compareCharts.length && !compareLoading" class="small muted">选择另一口塘开始对比。</p>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+</style>

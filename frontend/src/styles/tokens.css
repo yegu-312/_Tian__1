@@ -1,0 +1,92 @@
+/* ==========================================================================
+   设计令牌：颜色、圆角、阴影、字体
+   与旧版 app.css 保持同一套水质青绿色系，避免重构后视觉断层
+   ========================================================================== */
+:root {
+  --bg: #eef5f6;
+  --bg-deep: #e5f0f1;
+  --surface: #ffffff;
+  --surface-2: #f6fafb;
+  --surface-3: #edf5f6;
+  --border: #dce9eb;
+  --border-strong: #c9dde0;
+
+  --ink: #0d2b31;
+  --ink-2: #35525a;
+  --muted: #6d868d;
+
+  --primary: #0e9488;
+  --primary-strong: #08766c;
+  --primary-soft: #ddf4f0;
+  --accent: #25b9a7;
+  --on-primary: #ffffff;
+
+  --info: #2f7fe0;
+  --info-soft: #e5effd;
+  --success: #178d5a;
+  --success-soft: #e2f5ea;
+  --warning: #c97b0c;
+  --warning-soft: #fdf0d9;
+  --danger: #d33b3b;
+  --danger-soft: #fde8e8;
+  --violet: #6d63e0;
+  --violet-soft: #ecebfd;
+
+  --topbar: rgba(238, 245, 246, 0.86);
+  --shadow-sm: 0 1px 2px rgba(13, 43, 49, 0.04), 0 8px 22px -14px rgba(13, 43, 49, 0.18);
+  --shadow-md: 0 24px 48px -24px rgba(13, 43, 49, 0.28);
+
+  --radius-lg: 20px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+  --sidebar-w: 248px;
+
+  --chart-grid: #e6eff0;
+  --chart-axis: #8ba4aa;
+  --chart-history: #0f9f92;
+  --chart-prediction: #4b7bec;
+  --chart-floor: #df5252;
+  --chart-on: #dd9a2e;
+  --chart-off: #2a9f70;
+  --chart-temperature: #d9772e;
+  --chart-now: #103a41;
+  --aerator-band: rgba(15, 159, 146, 0.07);
+  --price-peak: #df5252;
+  --price-flat: #dd9a2e;
+  --price-valley: #2a9f70;
+
+  --font-sans: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system,
+    'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', ui-monospace, monospace;
+
+  color-scheme: light;
+}
+
+[data-tone='primary'] {
+  --tone: var(--primary);
+  --tone-soft: var(--primary-soft);
+}
+[data-tone='info'] {
+  --tone: var(--info);
+  --tone-soft: var(--info-soft);
+}
+[data-tone='success'] {
+  --tone: var(--success);
+  --tone-soft: var(--success-soft);
+}
+[data-tone='warning'] {
+  --tone: var(--warning);
+  --tone-soft: var(--warning-soft);
+}
+[data-tone='danger'] {
+  --tone: var(--danger);
+  --tone-soft: var(--danger-soft);
+}
+[data-tone='violet'] {
+  --tone: var(--violet);
+  --tone-soft: var(--violet-soft);
+}
+[data-tone='muted'] {
+  --tone: var(--muted);
+  --tone-soft: var(--surface-3);
+}
