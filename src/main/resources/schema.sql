@@ -25,7 +25,7 @@ SET @power_column_exists = (
       AND column_name = 'aerator_power_kw'
 );
 SET @power_ddl = IF(@pond_config_exists > 0 AND @power_column_exists = 0,
-    'ALTER TABLE pond_config ADD COLUMN aerator_power_kw DECIMAL(6,2) NOT NULL DEFAULT 1.50 COMMENT ''增氧机额定功率(kW)'' AFTER aerator_rate''',
+    'ALTER TABLE pond_config ADD COLUMN aerator_power_kw DECIMAL(6,2) NOT NULL DEFAULT 1.50 COMMENT ''增氧机额定功率(kW)'' AFTER aerator_rate',
     'SELECT 1');
 PREPARE pond_power_stmt FROM @power_ddl;
 EXECUTE pond_power_stmt;

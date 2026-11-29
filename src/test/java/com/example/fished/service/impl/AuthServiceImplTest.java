@@ -4,6 +4,7 @@ import com.example.fished.common.BusinessException;
 import com.example.fished.common.PasswordHasher;
 import com.example.fished.entity.SysUser;
 import com.example.fished.mapper.SysUserMapper;
+import com.example.fished.service.PlatformService;
 import com.example.fished.vo.LoginVO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,22 +15,26 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class AuthServiceImplTest {
 
     private SysUserMapper sysUserMapper;
+    private PlatformService platformService;
     private AuthServiceImpl authService;
 
     @BeforeEach
     void setUp() {
         sysUserMapper = mock(SysUserMapper.class);
-        authService = new AuthServiceImpl(sysUserMapper);
+        platformService = mock(PlatformService.class);
+        when(platformService.getBool(eq("registration.enabled"), eq(true))).thenReturn(true);
+        authService = new AuthServiceImpl(sysUserMapper, platformService);
         ReflectionTestUtils.setField(authService, "registrationEnabled", true);
     }
 
     @Test
-    @DisplayName("注册成功：创建 operator 账号并只保存密码散列")
+    @DisplayName("注册成功：创建 farmer 账号并只保存密码散列")
     void registerCreatesOperatorAccount() {
         when(sysUserMapper.selectCount(any())).thenReturn(0L);
         when(sysUserMapper.insert(any(SysUser.class))).thenAnswer(invocation -> {
@@ -43,13 +48,13 @@ class AuthServiceImplTest {
         assertEquals(9L, vo.getId());
         assertEquals("new_user", vo.getUsername());
         assertEquals("新用户", vo.getDisplayName());
-        assertEquals("operator", vo.getRole());
+        assertEquals("farmer", vo.getRole());
 
         ArgumentCaptor<SysUser> captor = ArgumentCaptor.forClass(SysUser.class);
         verify(sysUserMapper).insert(captor.capture());
         SysUser saved = captor.getValue();
         assertEquals("new_user", saved.getUsername());
-        assertEquals("operator", saved.getRole());
+        assertEquals("farmer", saved.getRole());
         assertEquals(Integer.valueOf(1), saved.getEnabled());
         assertNotEquals("secret1", saved.getPasswordHash());
         assertTrue(PasswordHasher.matches("secret1", saved.getSalt(), saved.getPasswordHash()));
