@@ -90,7 +90,27 @@ async function main() {
   record('空提交显示必填校验提示', validationMessage.includes('请输入账号或手机号') && errorShells === 1,
     `${validationMessage.trim()} / ${errorShells} 个错误字段`)
 
-  // 5. 管理端入口登录管理员账号
+  // 5. 立即注册打开真实注册弹窗，注册成功自动登录
+  await page.click('.register-line .text-link')
+  await page.waitForSelector('.register-dialog', { timeout: 10000 })
+  await page.screenshot({ path: `${SHOT_DIR}/02-login-register.png` })
+  await page.click('.register-dialog button[type="submit"]')
+  await page.waitForTimeout(250)
+  const registerMessage = (await page.textContent('.register-dialog .form-message')) ?? ''
+  record('注册弹窗空提交显示校验提示', registerMessage.includes('请输入注册账号'), registerMessage.trim())
+
+  const newUsername = `qa_${Date.now()}`
+  await page.fill('#registerUsername', newUsername)
+  await page.fill('#registerPassword', '123456')
+  await page.fill('#registerConfirm', '123456')
+  await page.click('.register-dialog button[type="submit"]')
+  await page.waitForURL(/#\/overview$/, { timeout: 15000 })
+  await page.waitForSelector('.stat', { timeout: 10000 })
+  record('注册成功后自动登录进入工作台', true, `${newUsername} → ${page.url()}`)
+  await page.click('.sidebar-foot button[title="退出登录"]')
+  await page.waitForSelector('.login-card', { timeout: 10000 })
+
+  // 6. 管理端入口登录管理员账号
   await page.click('.role-option:nth-child(2)')
   await page.fill('input[autocomplete="username"]', 'admin')
   await page.fill('input[autocomplete="current-password"]', '123456')

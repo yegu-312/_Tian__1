@@ -24,6 +24,13 @@ const accountInput = ref<HTMLInputElement | null>(null)
 const errors = reactive({ account: false, password: false })
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
+const registerOpen = ref(false)
+const registerBusy = ref(false)
+const registerMessage = ref('')
+const registerPasswordVisible = ref(false)
+const registerForm = reactive({ username: '', displayName: '', password: '', confirmPassword: '' })
+const registerErrors = reactive({ username: false, password: false, confirmPassword: false })
+
 function clearErrors() {
   errors.account = false
   errors.password = false
@@ -47,6 +54,75 @@ function selectRole(next: Role) {
   if (role.value === next) return
   role.value = next
   clearErrors()
+}
+
+function clearRegisterErrors() {
+  registerErrors.username = false
+  registerErrors.password = false
+  registerErrors.confirmPassword = false
+  registerMessage.value = ''
+}
+
+function openRegister() {
+  clearRegisterErrors()
+  registerForm.username = ''
+  registerForm.displayName = ''
+  registerForm.password = ''
+  registerForm.confirmPassword = ''
+  registerPasswordVisible.value = false
+  registerOpen.value = true
+}
+
+function closeRegister() {
+  if (registerBusy.value) return
+  registerOpen.value = false
+  clearRegisterErrors()
+}
+
+async function submitRegister() {
+  if (registerBusy.value) return
+  clearRegisterErrors()
+
+  const username = registerForm.username.trim()
+  if (!username) {
+    registerErrors.username = true
+    registerMessage.value = '请输入注册账号。'
+    return
+  }
+  if (registerForm.password.length < 6) {
+    registerErrors.password = true
+    registerMessage.value = '密码至少 6 位。'
+    return
+  }
+  if (registerForm.password !== registerForm.confirmPassword) {
+    registerErrors.confirmPassword = true
+    registerMessage.value = '两次输入的密码不一致。'
+    return
+  }
+
+  registerBusy.value = true
+  try {
+    await auth.register({
+      username,
+      displayName: registerForm.displayName.trim(),
+      password: registerForm.password,
+      confirmPassword: registerForm.confirmPassword,
+    })
+
+    registerOpen.value = false
+    notify('注册成功，已自动登录。')
+
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+    const fallback = auth.isAdmin ? '/admin/overview' : '/overview'
+    const allowed = auth.isAdmin ? redirect.startsWith('/admin') : !redirect.startsWith('/admin')
+    await router.replace(redirect && allowed ? redirect : fallback)
+  } catch (e) {
+    registerMessage.value = e instanceof ApiError
+      ? e.message
+      : '连不上服务器。检查一下网络，或者稍后重试。'
+  } finally {
+    registerBusy.value = false
+  }
 }
 
 function persistRemember(username: string) {
@@ -330,7 +406,7 @@ onBeforeUnmount(() => {
           </svg>
         </button>
         <p v-if="role === 'farmer'" class="register-line is-visible">
-          还没有账号？<button type="button" class="text-link" @click="notify('注册入口请接入养殖户开户注册流程。')">立即注册</button>
+          还没有账号？<button type="button" class="text-link" @click="openRegister">立即注册</button>
         </p>
 
         <div class="card-security">
@@ -344,6 +420,105 @@ onBeforeUnmount(() => {
 
       <p class="copyright">© 2026 AquaGuard <span>·</span> 智慧渔业 · 数字赋能</p>
     </section>
+
+    <div v-if="registerOpen" class="register-overlay" @click.self="closeRegister">
+      <section class="register-dialog" role="dialog" aria-modal="true" aria-labelledby="registerTitle">
+        <button class="register-close" type="button" aria-label="关闭注册弹窗" @click="closeRegister">×</button>
+        <div class="card-eyebrow"><span />AQUAGUARD REGISTER<span /></div>
+        <div class="register-heading">
+          <h2 id="registerTitle">创建养殖端账号</h2>
+          <p>注册后可查看与管理自己的塘口数据</p>
+        </div>
+
+        <form novalidate @submit.prevent="submitRegister">
+          <label class="field-label" for="registerUsername">账号</label>
+          <div class="input-shell" :class="{ 'has-error': registerErrors.username }">
+            <svg class="field-icon" viewBox="0 0 24 24">
+              <circle cx="12" cy="8" r="3.5" />
+              <path d="M5 20c.4-3.3 3.1-5.5 7-5.5s6.6 2.2 7 5.5" />
+            </svg>
+            <input
+              id="registerUsername"
+              v-model.trim="registerForm.username"
+              autocomplete="username"
+              placeholder="请输入账号"
+              @input="clearRegisterErrors"
+            />
+          </div>
+
+          <label class="field-label" for="registerDisplayName">显示名称</label>
+          <div class="input-shell">
+            <svg class="field-icon" viewBox="0 0 24 24">
+              <circle cx="12" cy="8" r="3.5" />
+              <path d="M5 20c.4-3.3 3.1-5.5 7-5.5s6.6 2.2 7 5.5" />
+            </svg>
+            <input
+              id="registerDisplayName"
+              v-model.trim="registerForm.displayName"
+              autocomplete="nickname"
+              placeholder="选填，显示在平台内"
+            />
+          </div>
+
+          <label class="field-label password-label" for="registerPassword">密码</label>
+          <div class="input-shell" :class="{ 'has-error': registerErrors.password }">
+            <svg class="field-icon" viewBox="0 0 24 24">
+              <rect x="5" y="10" width="14" height="11" rx="2" />
+              <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
+            </svg>
+            <input
+              id="registerPassword"
+              v-model="registerForm.password"
+              :type="registerPasswordVisible ? 'text' : 'password'"
+              autocomplete="new-password"
+              placeholder="至少 6 位密码"
+              @input="clearRegisterErrors"
+            />
+            <button
+              class="password-toggle"
+              type="button"
+              :aria-label="registerPasswordVisible ? '隐藏密码' : '显示密码'"
+              :aria-pressed="registerPasswordVisible"
+              @click="registerPasswordVisible = !registerPasswordVisible"
+            >
+              <svg class="eye-open" viewBox="0 0 24 24">
+                <path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z" />
+                <circle cx="12" cy="12" r="2.5" />
+              </svg>
+              <svg class="eye-closed" viewBox="0 0 24 24">
+                <path d="m3 3 18 18M10.6 6.2c.5-.1.9-.2 1.4-.2 6.2 0 9.5 6 9.5 6a14 14 0 0 1-3 3.5M6.2 6.7C3.8 8.2 2.5 12 2.5 12s3.3 6 9.5 6c.9 0 1.8-.2 2.5-.4" />
+              </svg>
+            </button>
+          </div>
+
+          <label class="field-label password-label" for="registerConfirm">确认密码</label>
+          <div class="input-shell" :class="{ 'has-error': registerErrors.confirmPassword }">
+            <svg class="field-icon" viewBox="0 0 24 24">
+              <rect x="5" y="10" width="14" height="11" rx="2" />
+              <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
+              <path d="m9.4 15 1.8 1.8 3.4-3.6" />
+            </svg>
+            <input
+              id="registerConfirm"
+              v-model="registerForm.confirmPassword"
+              :type="registerPasswordVisible ? 'text' : 'password'"
+              autocomplete="new-password"
+              placeholder="请再次输入密码"
+              @input="clearRegisterErrors"
+            />
+          </div>
+
+          <p v-if="registerMessage" class="form-message is-visible" role="alert" aria-live="polite">
+            {{ registerMessage }}
+          </p>
+
+          <button class="submit-button" type="submit" :disabled="registerBusy">
+            <span>{{ registerBusy ? '正在注册…' : '注 册' }}</span>
+            <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6" /></svg>
+          </button>
+        </form>
+      </section>
+    </div>
 
     <div v-if="toast" class="toast show" role="status" aria-live="polite">{{ toast }}</div>
   </main>
@@ -371,6 +546,76 @@ onBeforeUnmount(() => {
 @media (max-width: 780px) {
   .login-scene .login-card {
     backdrop-filter: blur(20px) saturate(1.5);
+  }
+}
+
+.register-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(5, 35, 58, 0.48);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.register-dialog {
+  width: min(100%, 430px);
+  max-height: calc(100svh - 40px);
+  overflow-y: auto;
+  position: relative;
+  padding: 28px 30px 26px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  background: linear-gradient(145deg, rgba(244, 251, 255, 0.94), rgba(224, 243, 255, 0.88));
+  box-shadow: 0 24px 65px rgba(3, 44, 77, 0.3), inset 0 1px rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+}
+
+.register-close {
+  position: absolute;
+  right: 14px;
+  top: 12px;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.58);
+  color: #315c7b;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.register-heading {
+  text-align: center;
+  margin: 16px 0 20px;
+}
+
+.register-heading h2 {
+  margin: 0;
+  color: #103f66;
+  font-size: 22px;
+  letter-spacing: 0.08em;
+  font-weight: 800;
+}
+
+.register-heading p {
+  margin: 7px 0 0;
+  color: #5e7e99;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.register-dialog .submit-button {
+  margin-top: 20px;
+}
+
+@media (max-width: 420px) {
+  .register-dialog {
+    padding: 24px 18px 20px;
   }
 }
 </style>
