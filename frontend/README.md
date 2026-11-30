@@ -8,7 +8,7 @@
 | 能力 | 选型 | 说明 |
 |---|---|---|
 | 框架 | Vue 3.5（`<script setup>`） | 组合式 API，全部 TypeScript |
-| 构建 | Vite 8（Rolldown） | 产物输出到 `../src/main/resources/static` |
+| 构建 | Vite 8（Rolldown） | 产物输出到 `frontend/dist`，与后端完全独立 |
 | 路由 | Vue Router 5（hash 模式） | 不需要后端做 SPA fallback，刷新/直链都安全 |
 | 状态 | Pinia 4 | `auth` / `pond` / `realtime` / `ui` 四个仓库 |
 | 请求 | axios | 统一解包 `{code,message,data}`，401 收口跳登录 |
@@ -61,17 +61,18 @@ npm install
 npm run dev        # http://localhost:5173，/api 代理到 8080
 npm run typecheck  # vue-tsc 类型检查
 npm run test       # Vitest 单元测试
-npm run build      # 类型检查 + 构建到 ../src/main/resources/static
+npm run build      # 类型检查 + 构建到 dist/
 ```
 
-端到端冒烟（需要后端已启动 + 本机 Chrome）：
+端到端冒烟（需要后端 8080 已启动 + 前端 dev 5173 已启动 + 本机 Chrome）：
 
 ```bash
-node tests/e2e/smoke.mjs http://localhost:8080
+npm run dev                                   # 另开一个终端
+node tests/e2e/smoke.mjs http://localhost:5173
 ```
 
-会依次验证：未登录跳转、双端登录与角色拦截、管理端 7 页、养殖端 14 页、
-总览图表、数据大屏、退出登录，并把截图写到 `tests/e2e/screenshots/`。
+会依次验证：未登录跳转、养殖端/管理端角色切换及入口显隐、必填校验、管理员与养殖户双角色分流、
+管理端 7 页、养殖端 14 页、总览图表、数据大屏、退出登录，并把截图写到 `tests/e2e/screenshots/`。
 
 ## 与后端的分工
 
@@ -101,10 +102,9 @@ node tests/e2e/smoke.mjs http://localhost:8080
 
 ## 回滚
 
-旧版静态资源已备份到项目根的 `.backup-legacy-static/`（未提交）。需要回到旧版：
+旧版静态资源已备份到项目根的 `.backup-legacy-static/`（未提交）。
+前后端分离后后端不再托管页面，如需临时回到「后端直接出页面」的老形态：
 
 ```bash
-cp -r .backup-legacy-static/. src/main/resources/static/
+cp -r ../.backup-legacy-static/. ../backend/src/main/resources/static/
 ```
-
-或直接用 git 恢复：`git checkout -- src/main/resources/static`。

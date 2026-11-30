@@ -6,7 +6,7 @@
 import { chromium } from 'playwright-core'
 import { mkdirSync } from 'node:fs'
 
-const BASE = process.argv[2] || 'http://localhost:8080'
+const BASE = process.argv[2] || 'http://localhost:5173'
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const SHOT_DIR = 'tests/e2e/screenshots'
 
@@ -48,28 +48,60 @@ async function main() {
   await page.goto(`${BASE}/#/overview`, { waitUntil: 'networkidle' })
   await page.waitForSelector('.login-card', { timeout: 15000 })
   record('未登录访问 /overview 被重定向到登录页', page.url().includes('/login'), page.url())
+  await page.waitForTimeout(700)
   await page.screenshot({ path: `${SHOT_DIR}/01-login.png` })
 
-  // 2. 养殖端登录：管理员从用户端登录应被拒绝
-  await page.fill('input[autocomplete="username"]', 'admin')
-  await page.fill('input[autocomplete="current-password"]', '123456')
-  await page.click('button[type="submit"]')
-  await page.waitForSelector('.login-error', { timeout: 10000 })
-  const portalError = (await page.textContent('.login-error')) ?? ''
-  record('管理员从养殖端登录被拒绝', portalError.includes('管理端'), portalError)
+  // 2. 设计稿要求的「养殖端 / 管理端」角色切换
+  const roleLabels = await page.locator('.role-option').allTextContents()
+  record(
+    '角色切换为「养殖端 / 管理端」',
+    roleLabels.length === 2 &&
+      roleLabels[0].trim() === '养殖端' &&
+      roleLabels[1].trim() === '管理端',
+    roleLabels.map((t) => t.trim()).join(' | '),
+  )
+  const roleIcons = await page.locator('.role-option svg').count()
+  record('两个角色入口均含设计稿图标', roleIcons === 2, `${roleIcons} 个图标`)
 
-  // 3. 切到管理端登录
-  await page.click('.tabs .tab:nth-child(2)')
+  // 3. 养殖端显示微信/注册入口，管理端隐藏
+  const farmerWechat = await page.locator('.wechat-login').isVisible()
+  const farmerRegister = await page.locator('.register-line').isVisible()
+  const farmerOther = await page.locator('.other-login').isVisible()
+  record('养殖端显示微信与注册入口', farmerWechat && farmerRegister && farmerOther,
+    `wechat=${farmerWechat} register=${farmerRegister} other=${farmerOther}`)
+
+  await page.click('.role-option:nth-child(2)')
+  await page.waitForTimeout(300)
+  const adminWechat = await page.locator('.wechat-login').count()
+  const adminRegister = await page.locator('.register-line').count()
+  const adminOther = await page.locator('.other-login').count()
+  record('管理端隐藏微信与注册入口', adminWechat === 0 && adminRegister === 0 && adminOther === 0,
+    `wechat=${adminWechat} register=${adminRegister} other=${adminOther}`)
+  await page.screenshot({ path: `${SHOT_DIR}/02-login-admin-role.png` })
+
+  await page.click('.role-option:nth-child(1)')
+  await page.waitForTimeout(200)
+
+  // 4. 表单必填校验
+  await page.click('button[type="submit"]')
+  await page.waitForTimeout(300)
+  const validationMessage = (await page.textContent('.form-message')) ?? ''
+  const errorShells = await page.locator('.input-shell.has-error').count()
+  record('空提交显示必填校验提示', validationMessage.includes('请输入账号或手机号') && errorShells === 1,
+    `${validationMessage.trim()} / ${errorShells} 个错误字段`)
+
+  // 5. 管理端入口登录管理员账号
+  await page.click('.role-option:nth-child(2)')
   await page.fill('input[autocomplete="username"]', 'admin')
   await page.fill('input[autocomplete="current-password"]', '123456')
   await page.click('button[type="submit"]')
   await page.waitForURL(/#\/admin\/overview/, { timeout: 15000 })
   await page.waitForSelector('.page-title', { timeout: 10000 })
   await page.waitForTimeout(1200)
-  record('管理端登录成功并进入平台总览', true, page.url())
-  await page.screenshot({ path: `${SHOT_DIR}/02-admin-overview.png` })
+  record('管理端入口登录后进入管理台', true, page.url())
+  await page.screenshot({ path: `${SHOT_DIR}/03-admin-overview.png` })
 
-  // 4. 管理端各页
+  // 6. 管理端各页
   const adminPages = [
     ['users', '用户管理'],
     ['ponds', '鱼塘管理'],
@@ -87,9 +119,9 @@ async function main() {
   }
   await page.goto(`${BASE}/#/admin/users`, { waitUntil: 'networkidle' })
   await page.waitForTimeout(600)
-  await page.screenshot({ path: `${SHOT_DIR}/03-admin-users.png` })
+  await page.screenshot({ path: `${SHOT_DIR}/04-admin-users.png` })
 
-  // 5. 养殖端各页（管理员账号也可查看业务页）
+  // 7. 养殖端各页（管理员账号也可查看业务页）
   const farmPages = [
     ['overview', '鱼塘运行总览'],
     ['water', '水质检测'],
@@ -114,7 +146,7 @@ async function main() {
     await page.waitForTimeout(200)
   }
 
-  // 6. 总览页核心内容：四张指标卡 + ECharts canvas
+  // 8. 总览页核心内容：四张指标卡 + ECharts canvas
   await page.goto(`${BASE}/#/overview`, { waitUntil: 'networkidle' })
   await page.waitForSelector('.stat-value', { timeout: 10000 })
   await page.waitForTimeout(1500)
@@ -122,9 +154,9 @@ async function main() {
   const canvasCount = await page.locator('canvas').count()
   record('总览页指标卡渲染', statCount >= 4, `${statCount} 张卡片`)
   record('总览页 ECharts 画布渲染', canvasCount >= 1, `${canvasCount} 个 canvas`)
-  await page.screenshot({ path: `${SHOT_DIR}/04-overview.png` })
+  await page.screenshot({ path: `${SHOT_DIR}/05-overview.png` })
 
-  // 7. 数据大屏
+  // 9. 数据大屏
   await page.goto(`${BASE}/#/screen`, { waitUntil: 'networkidle' })
   await page.waitForSelector('.screen-title', { timeout: 10000 })
   await page.waitForTimeout(1800)
@@ -134,25 +166,34 @@ async function main() {
   record('数据大屏地图渲染', mapCanvas >= 1, `${mapCanvas} 个地图画布`)
   const mapTabs = await page.locator('.map-tabs button').count()
   record('地图市/省切换存在', mapTabs === 2, `${mapTabs} 个切换按钮`)
-  await page.screenshot({ path: `${SHOT_DIR}/05-screen.png` })
+  await page.screenshot({ path: `${SHOT_DIR}/06-screen.png` })
 
   await page.click('.map-tabs button:nth-child(2)')
   await page.waitForTimeout(700)
   const provinceCanvas = await page.locator('.map-box canvas').count()
   record('地图可切到省级视图', provinceCanvas >= 1, `${provinceCanvas} 个画布`)
-  await page.screenshot({ path: `${SHOT_DIR}/06-screen-province.png` })
+  await page.screenshot({ path: `${SHOT_DIR}/07-screen-province.png` })
   await page.click('.map-tabs button:nth-child(1)')
 
-  // 8. 退出登录
+  // 10. 退出登录
   await page.goto(`${BASE}/#/overview`, { waitUntil: 'networkidle' })
   await page.click('.sidebar-foot button[title="退出登录"]')
   await page.waitForSelector('.login-card', { timeout: 10000 })
   record('退出登录回到登录页', page.url().includes('/login'), page.url())
 
-  // 9. 会话失效后的接口调用应回到登录页
+  // 11. 会话失效后的接口调用应回到登录页
   await page.goto(`${BASE}/#/overview`, { waitUntil: 'networkidle' })
   await page.waitForSelector('.login-card', { timeout: 10000 })
   record('退出后再次访问被拦截', true, page.url())
+
+  // 12. 养殖端入口登录养殖户账号，应按角色进入工作台
+  await page.click('.role-option:nth-child(1)')
+  await page.fill('input[autocomplete="username"]', 'farmer')
+  await page.fill('input[autocomplete="current-password"]', '123456')
+  await page.click('button[type="submit"]')
+  await page.waitForURL(/#\/overview$/, { timeout: 15000 })
+  await page.waitForSelector('.stat', { timeout: 10000 })
+  record('养殖端入口登录后进入工作台', true, page.url())
 
   await browser.close()
 

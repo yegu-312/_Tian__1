@@ -1,362 +1,376 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { useUiStore } from '@/stores/ui'
 import { ApiError } from '@/api/client'
-import type { Portal } from '@/api/auth'
-import AppIcon from '@/components/base/AppIcon.vue'
+
+const REMEMBER_KEY = 'aquaguard.account'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-const ui = useUiStore()
 
-const portal = ref<Exclude<Portal, ''>>('user')
-const mode = ref<'login' | 'register'>('login')
-const error = ref('')
-const submitting = ref(false)
+type Role = 'farmer' | 'admin'
 
-const form = reactive({
-  username: '',
-  password: '',
-  displayName: '',
-  confirmPassword: '',
-})
+const role = ref<Role>('farmer')
+const account = ref('')
+const password = ref('')
+const showPassword = ref(false)
+const remember = ref(false)
+const busy = ref(false)
+const errorMessage = ref('')
+const toast = ref('')
+const accountInput = ref<HTMLInputElement | null>(null)
+const errors = reactive({ account: false, password: false })
+let toastTimer: ReturnType<typeof setTimeout> | undefined
 
-const isRegister = computed(() => mode.value === 'register')
-const canSubmit = computed(() => {
-  if (submitting.value) return false
-  if (!form.username.trim() || !form.password) return false
-  if (isRegister.value) return form.password.length >= 6 && form.password === form.confirmPassword
-  return true
-})
-
-function switchPortal(next: 'user' | 'admin') {
-  portal.value = next
-  error.value = ''
-  if (next === 'admin') mode.value = 'login'
+function clearErrors() {
+  errors.account = false
+  errors.password = false
+  errorMessage.value = ''
 }
 
-function switchMode(next: 'login' | 'register') {
-  mode.value = next
-  error.value = ''
+function clearError(key: 'account' | 'password') {
+  errors[key] = false
+  errorMessage.value = ''
 }
 
-async function submit() {
-  if (!canSubmit.value) return
-  error.value = ''
-  submitting.value = true
+function notify(message: string) {
+  toast.value = message
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => {
+    toast.value = ''
+  }, 2400)
+}
+
+function selectRole(next: Role) {
+  if (role.value === next) return
+  role.value = next
+  clearErrors()
+}
+
+function persistRemember(username: string) {
   try {
-    if (isRegister.value) {
-      await auth.register({
-        username: form.username.trim(),
-        displayName: form.displayName.trim(),
-        password: form.password,
-        confirmPassword: form.confirmPassword,
-      })
-      ui.success('注册成功，已自动登录')
-    } else {
-      await auth.login(form.username.trim(), form.password, portal.value)
-    }
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-    // 管理员默认回管理台；只有回跳目标本身就在 /admin 下才沿用
-    const fallback = auth.isAdmin
-      ? redirect.startsWith('/admin')
-        ? redirect
-        : '/admin/overview'
-      : redirect || '/overview'
-    await router.replace(fallback)
-  } catch (e) {
-    error.value = e instanceof ApiError ? e.message : '登录失败，请稍后重试'
-  } finally {
-    submitting.value = false
+    if (remember.value) localStorage.setItem(REMEMBER_KEY, username)
+    else localStorage.removeItem(REMEMBER_KEY)
+  } catch {
+    /* 隐私模式忽略 */
   }
 }
+
+async function submitLogin() {
+  if (busy.value) return
+  clearErrors()
+
+  const username = account.value.trim()
+  if (!username) {
+    errors.account = true
+    errorMessage.value = '请输入账号或手机号。'
+    accountInput.value?.focus()
+    return
+  }
+  if (!password.value) {
+    errors.password = true
+    errorMessage.value = '请输入登录密码。'
+    return
+  }
+
+  persistRemember(username)
+  busy.value = true
+  try {
+    await auth.login(username, password.value, role.value === 'admin' ? 'admin' : 'user')
+
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+    const fallback = auth.isAdmin ? '/admin/overview' : '/overview'
+    const allowed = auth.isAdmin ? redirect.startsWith('/admin') : !redirect.startsWith('/admin')
+    await router.replace(redirect && allowed ? redirect : fallback)
+  } catch (e) {
+    errorMessage.value = e instanceof ApiError
+      ? e.message
+      : '连不上服务器。检查一下网络，或者稍后重试。'
+  } finally {
+    busy.value = false
+  }
+}
+
+onMounted(() => {
+  try {
+    const saved = localStorage.getItem(REMEMBER_KEY)
+    if (saved) {
+      account.value = saved
+      remember.value = true
+    }
+  } catch {
+    /* 隐私模式忽略 */
+  }
+})
+
+onBeforeUnmount(() => {
+  clearTimeout(toastTimer)
+})
 </script>
 
 <template>
-  <div class="login-page">
-    <section class="login-aside">
-      <div class="aside-inner">
-        <div class="row" style="gap: 10px">
-          <div class="aside-mark"><AppIcon name="waves" :size="20" /></div>
-          <div>
-            <div class="aside-brand">AquaGuard</div>
-            <div class="aside-brand-sub">鱼塘溶氧管理系统</div>
+  <main class="login-scene">
+    <div class="scene-background" aria-hidden="true" />
+    <div class="scene-tint" aria-hidden="true" />
+    <div class="scene-vignette" aria-hidden="true" />
+
+    <section class="hero-content" aria-label="智慧鱼塘介绍">
+      <header class="brand-lockup">
+        <img src="/assets/aquaguard-mark.svg" class="brand-mark" alt="" />
+        <div class="brand-name-wrap">
+          <div class="brand-name">智慧鱼塘</div>
+          <div class="brand-en">AquaGuard</div>
+        </div>
+        <span class="brand-divider" />
+        <p class="brand-tagline">数字赋能渔业 <i>·</i> 智慧守护鱼塘</p>
+      </header>
+
+      <div class="hero-copy">
+        <p class="hero-kicker">AQUACULTURE DIGITAL PLATFORM</p>
+        <h1>让每一口塘，<br /><span>都有数据守护</span></h1>
+        <div class="hero-features" aria-label="平台能力">
+          <div class="feature-item">
+            <span class="feature-icon">
+              <svg viewBox="0 0 24 24">
+                <path d="M12 2.8 20 6v5.6c0 5.2-3.4 8.4-8 10.6-4.6-2.2-8-5.4-8-10.6V6l8-3.2Z" />
+                <path d="m8.2 12 2.4 2.4 5.2-5.2" />
+              </svg>
+            </span>
+            <span>实时监测</span>
+          </div>
+          <span class="feature-separator" />
+          <div class="feature-item">
+            <span class="feature-icon">
+              <svg viewBox="0 0 24 24">
+                <path d="M3 19.5h18M5 16l4.3-4.3 3.1 2.4L19 7.5" />
+                <path d="M15.5 7.5H19v3.5" />
+              </svg>
+            </span>
+            <span>智能预警</span>
+          </div>
+          <span class="feature-separator" />
+          <div class="feature-item">
+            <span class="feature-icon">
+              <svg viewBox="0 0 24 24">
+                <path d="M19.7 4.2C12.1 4 6.1 6.7 4 12.2c-1.2 3.1.5 6.4 3.8 6.7 6.4.6 11.4-6.1 11.9-14.7Z" />
+                <path d="M4.5 20c2.6-4.2 5.9-7.3 10-9.7" />
+              </svg>
+            </span>
+            <span>绿色养殖</span>
           </div>
         </div>
-
-        <div class="aside-copy">
-          <h1>把每一口塘的溶氧，<br />管成一条可解释的曲线。</h1>
-          <p>
-            水体物理模型每秒推演一次，产氧、耗氧、增氧机动作与电费成本同源同账，
-            告警有据可查。
-          </p>
-        </div>
-
-        <ul class="aside-points">
-          <li><span>01</span> 溶氧、水温、pH、氨氮四项实时同屏</li>
-          <li><span>02</span> 阈值启停 + 安全底线双保险</li>
-          <li><span>03</span> 峰平谷电价核算到每一度电</li>
-        </ul>
       </div>
-      <svg class="aside-waves" viewBox="0 0 480 200" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 120c60-38 120-38 180 0s120 38 180 0 120-38 180 0v80H0Z" fill="rgba(37,185,167,0.14)" />
-        <path d="M0 150c60-30 120-30 180 0s120 30 180 0 120-30 180 0v50H0Z" fill="rgba(37,185,167,0.10)" />
-      </svg>
+
+      <div class="data-float weather-float" aria-label="天气信息">
+        <span class="sun-icon">
+          <svg viewBox="0 0 32 32">
+            <circle cx="16" cy="16" r="6" />
+            <path d="M16 2v4M16 26v4M2 16h4M26 16h4M6.1 6.1 9 9M23 23l2.9 2.9M25.9 6.1 23 9M9 23l-2.9 2.9" />
+          </svg>
+        </span>
+        <div><strong>24°C</strong><small>晴&nbsp; 东南风 2 级</small></div>
+      </div>
+
+      <div class="data-float oxygen-float" aria-label="溶氧数据">
+        <div class="float-label"><span class="status-dot" />溶氧含量</div>
+        <div class="oxygen-value">
+          <svg viewBox="0 0 24 24">
+            <path d="M12 2.5S5 10.1 5 15a7 7 0 0 0 14 0c0-4.9-7-12.5-7-12.5Z" />
+            <path d="M9 15.5a3 3 0 0 0 3 3" />
+          </svg>
+          <strong>6.8</strong><small>mg/L</small><em>▲ 0.2</em>
+        </div>
+        <svg class="mini-chart" viewBox="0 0 180 28" preserveAspectRatio="none">
+          <path d="M0 20 C9 20 10 7 19 13 S29 25 38 17 48 8 57 13 67 23 76 16 86 6 95 12 105 24 114 16 124 10 133 14 143 23 152 13 162 7 180 10" />
+        </svg>
+      </div>
+
+      <div class="data-float water-float" aria-label="水质状态">
+        <span class="water-alert-icon">✓</span>
+        <div><strong>水质正常</strong><small><i />安全稳定运行中</small></div>
+      </div>
+
+      <footer class="scene-footer">
+        <span class="footer-emblem">
+          <svg viewBox="0 0 32 32">
+            <circle cx="16" cy="16" r="12" />
+            <path d="M8 18h16M10 13c2-3 4-4 6-4s4 1 6 4M11 21c3 2 7 2 10 0M16 4v5" />
+          </svg>
+        </span>
+        <span>智慧水利</span><b>·</b><span>数字乡村</span><b>·</b><span>生态发展</span>
+      </footer>
     </section>
 
-    <section class="login-main">
+    <section class="auth-area" aria-label="账号登录">
+      <div class="auth-orbit orbit-one" aria-hidden="true" />
+      <div class="auth-orbit orbit-two" aria-hidden="true" />
+
       <div class="login-card">
-        <div class="tabs" style="margin-bottom: 22px">
-          <button class="tab" :class="{ 'is-active': portal === 'user' }" @click="switchPortal('user')">
-            养殖端
+        <div class="card-eyebrow"><span />AQUAGUARD ACCESS<span /></div>
+        <div class="card-heading">
+          <h2>欢迎登录</h2>
+          <p>登录智慧鱼塘管理平台</p>
+        </div>
+
+        <div class="role-switch" role="tablist" aria-label="登录身份">
+          <button
+            type="button"
+            class="role-option"
+            :class="{ 'is-active': role === 'farmer' }"
+            role="tab"
+            :aria-selected="role === 'farmer'"
+            @click="selectRole('farmer')"
+          >
+            <svg viewBox="0 0 24 24">
+              <path d="M3 12s3.2-5 9-5 9 5 9 5-3.2 5-9 5-9-5-9-5Z" />
+              <path d="m8 10 3 2-3 2M14 10h.01" />
+            </svg>养殖端
           </button>
-          <button class="tab" :class="{ 'is-active': portal === 'admin' }" @click="switchPortal('admin')">
-            管理端
+          <button
+            type="button"
+            class="role-option"
+            :class="{ 'is-active': role === 'admin' }"
+            role="tab"
+            :aria-selected="role === 'admin'"
+            @click="selectRole('admin')"
+          >
+            <svg viewBox="0 0 24 24">
+              <path d="M12 2.8 14 4l2.2-.2 1 2 2 1 .1 2.2 1.3 1.9-1 2 0 2.2-2 1-1 2-2.2-.1-1.9 1.2-2-1.1-2.2.1-1-2-2-1-.1-2.2-1.3-1.9 1-2 0-2.2 2-1 1-2 2.2.1L12 2.8Z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>管理端
           </button>
         </div>
 
-        <h2 class="login-title">{{ isRegister ? '注册养殖账号' : '登录' }}</h2>
-        <p class="login-sub">
-          {{
-            isRegister
-              ? '注册后即可在管理端审批鱼塘，审批通过才能开始仿真'
-              : portal === 'admin'
-                ? '管理员账号请从管理端进入'
-                : '使用养殖户账号登录查看自己的塘口'
-          }}
-        </p>
-
-        <form class="login-form" @submit.prevent="submit">
-          <label class="field">
-            <span class="field-label">账号</span>
+        <form novalidate @submit.prevent="submitLogin">
+          <label class="field-label" for="account">账号</label>
+          <div class="input-shell" :class="{ 'has-error': errors.account }">
+            <svg class="field-icon" viewBox="0 0 24 24">
+              <circle cx="12" cy="8" r="3.5" />
+              <path d="M5 20c.4-3.3 3.1-5.5 7-5.5s6.6 2.2 7 5.5" />
+            </svg>
             <input
-              v-model="form.username"
-              class="input"
+              id="account"
+              ref="accountInput"
+              v-model.trim="account"
               autocomplete="username"
-              placeholder="用户名"
-              :disabled="submitting"
+              placeholder="请输入账号 / 手机号"
+              required
+              @input="clearError('account')"
             />
-          </label>
+          </div>
 
-          <label v-if="isRegister" class="field">
-            <span class="field-label">显示名称</span>
+          <label class="field-label password-label" for="password">密码</label>
+          <div class="input-shell" :class="{ 'has-error': errors.password }">
+            <svg class="field-icon" viewBox="0 0 24 24">
+              <rect x="5" y="10" width="14" height="11" rx="2" />
+              <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
+            </svg>
             <input
-              v-model="form.displayName"
-              class="input"
-              placeholder="留空则使用账号名"
-              :disabled="submitting"
+              id="password"
+              v-model="password"
+              :type="showPassword ? 'text' : 'password'"
+              autocomplete="current-password"
+              placeholder="请输入登录密码"
+              required
+              @input="clearError('password')"
             />
-          </label>
+            <button
+              class="password-toggle"
+              type="button"
+              :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+              :aria-pressed="showPassword"
+              @click="showPassword = !showPassword"
+            >
+              <svg class="eye-open" viewBox="0 0 24 24">
+                <path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z" />
+                <circle cx="12" cy="12" r="2.5" />
+              </svg>
+              <svg class="eye-closed" viewBox="0 0 24 24">
+                <path d="m3 3 18 18M10.6 6.2c.5-.1.9-.2 1.4-.2 6.2 0 9.5 6 9.5 6a14 14 0 0 1-3 3.5M6.2 6.7C3.8 8.2 2.5 12 2.5 12s3.3 6 9.5 6c.9 0 1.8-.2 2.5-.4" />
+              </svg>
+            </button>
+          </div>
 
-          <label class="field">
-            <span class="field-label">密码</span>
-            <input
-              v-model="form.password"
-              class="input"
-              type="password"
-              :autocomplete="isRegister ? 'new-password' : 'current-password'"
-              placeholder="6 - 64 位"
-              :disabled="submitting"
-            />
-          </label>
+          <div class="form-options">
+            <label class="remember-option">
+              <input v-model="remember" type="checkbox" />
+              <span class="custom-checkbox" />记住账号
+            </label>
+            <button type="button" class="text-link" @click="notify('请联系平台管理员重置登录密码。')">
+              忘记密码？
+            </button>
+          </div>
 
-          <label v-if="isRegister" class="field">
-            <span class="field-label">确认密码</span>
-            <input
-              v-model="form.confirmPassword"
-              class="input"
-              type="password"
-              autocomplete="new-password"
-              placeholder="再输入一次"
-              :disabled="submitting"
-            />
-          </label>
+          <p v-if="errorMessage" class="form-message is-visible" role="alert" aria-live="polite">
+            {{ errorMessage }}
+          </p>
 
-          <p v-if="error" class="login-error">{{ error }}</p>
-
-          <button class="btn btn-primary login-submit" type="submit" :disabled="!canSubmit">
-            <span v-if="submitting" class="spinner" />
-            {{ isRegister ? '注册并登录' : '登录' }}
+          <button class="submit-button" type="submit" :disabled="busy">
+            <span>{{ busy ? '正在登录…' : '登 录' }}</span>
+            <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6" /></svg>
           </button>
         </form>
 
-        <div class="login-foot">
-          <button v-if="portal === 'user'" class="link" @click="switchMode(isRegister ? 'login' : 'register')">
-            {{ isRegister ? '已有账号，去登录' : '没有账号？注册养殖户' }}
-          </button>
-          <span v-else class="small muted">管理员账号由系统初始化，默认 admin / 123456</span>
+        <div v-if="role === 'farmer'" class="other-login">
+          <span></span><p>其他登录方式</p><span></span>
+        </div>
+        <button
+          v-if="role === 'farmer'"
+          type="button"
+          class="wechat-login"
+          aria-label="微信登录"
+          title="微信登录"
+          @click="notify('微信登录需要配置微信开放平台授权。')"
+        >
+          <svg viewBox="0 0 32 32">
+            <path d="M13.6 5.5c-6 0-10.8 3.8-10.8 8.6 0 2.7 1.5 5.1 4 6.7l-.9 3.4 3.8-1.9c1.2.3 2.5.5 3.9.5h.5a7 7 0 0 1-.5-2.5c0-4.3 4.2-7.8 9.3-7.8h.6c-.8-4-4.8-7-9.9-7Zm-3.7 6.2a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Zm7.2 0a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Z" />
+            <path d="M28.9 20.2c0-3.6-3.7-6.5-8.2-6.5s-8.2 2.9-8.2 6.5 3.7 6.5 8.2 6.5c1 0 2-.2 2.9-.5l3 1.5-.7-2.7c1.9-1.2 3-2.9 3-4.8Zm-11-1.1a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm5.5 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z" />
+          </svg>
+        </button>
+        <p v-if="role === 'farmer'" class="register-line is-visible">
+          还没有账号？<button type="button" class="text-link" @click="notify('注册入口请接入养殖户开户注册流程。')">立即注册</button>
+        </p>
+
+        <div class="card-security">
+          <svg viewBox="0 0 24 24">
+            <path d="M12 2.5 20 6v5.5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3.5Z" />
+            <path d="m8.5 12 2.3 2.3 4.7-4.7" />
+          </svg>
+          <span>安全连接</span><i>·</i><span>养殖信息独立保护</span>
         </div>
       </div>
+
+      <p class="copyright">© 2026 AquaGuard <span>·</span> 智慧渔业 · 数字赋能</p>
     </section>
-  </div>
+
+    <div v-if="toast" class="toast show" role="status" aria-live="polite">{{ toast }}</div>
+  </main>
 </template>
 
+<style scoped src="../styles/login-v2.css"></style>
+
 <style scoped>
-.login-page {
-  min-height: 100vh;
-  display: grid;
-  grid-template-columns: 1.05fr 1fr;
-  background: var(--bg);
-}
-
-.login-aside {
-  position: relative;
-  overflow: hidden;
-  background: #0a3438;
-  color: #eaf6f4;
-  display: flex;
-  align-items: center;
-  padding: 56px;
-}
-
-.aside-inner {
-  position: relative;
-  z-index: 1;
-  max-width: 460px;
-  display: flex;
-  flex-direction: column;
-  gap: 40px;
-}
-
-.aside-mark {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  background: rgba(37, 185, 167, 0.18);
-  color: #6ee0cd;
-}
-
-.aside-brand {
-  font-size: 16px;
-  font-weight: 500;
-  letter-spacing: 0.3px;
-}
-
-.aside-brand-sub {
-  font-size: 11px;
-  color: rgba(234, 246, 244, 0.6);
-  letter-spacing: 0.6px;
-}
-
-.aside-copy h1 {
-  font-size: 30px;
-  line-height: 1.42;
-  font-weight: 500;
-  letter-spacing: -0.4px;
-  margin-bottom: 14px;
-}
-
-.aside-copy p {
-  font-size: 13.5px;
-  line-height: 1.8;
-  color: rgba(234, 246, 244, 0.66);
-}
-
-.aside-points {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  font-size: 13px;
-  color: rgba(234, 246, 244, 0.78);
-}
-
-.aside-points li {
-  display: flex;
-  gap: 12px;
-  align-items: baseline;
-}
-
-.aside-points span {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: #6ee0cd;
-}
-
-.aside-waves {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  width: 100%;
-  height: 200px;
-}
-
-.login-main {
-  display: grid;
-  place-items: center;
-  padding: 40px 32px;
-}
-
-.login-card {
-  width: min(400px, 100%);
-}
-
-.login-title {
-  font-size: 24px;
-  font-weight: 500;
-  letter-spacing: -0.3px;
-}
-
-.login-sub {
-  margin-top: 6px;
-  margin-bottom: 24px;
-  font-size: 13px;
-  color: var(--muted);
-  line-height: 1.7;
-}
-
-.login-form {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.login-error {
-  font-size: 12.5px;
-  color: var(--danger);
-  background: var(--danger-soft);
-  border-radius: 8px;
-  padding: 8px 10px;
-}
-
-.login-submit {
-  height: 40px;
-  margin-top: 4px;
-  font-size: 14px;
-}
-
-.login-foot {
-  margin-top: 18px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-
-.link {
-  border: none;
+/* 项目全局 .brand-mark 会给 img 加绿色方块底；设计稿要求纯 SVG 标识 */
+.login-scene .brand-mark {
+  display: block;
   background: none;
-  padding: 0;
-  color: var(--primary-strong);
-  font-size: 12.5px;
-  cursor: pointer;
+  border-radius: 0;
 }
 
-.link:hover {
-  text-decoration: underline;
+/* 生产构建压缩时会丢掉设计稿里的标准 backdrop-filter，这里补回 */
+.login-scene .login-card {
+  backdrop-filter: blur(17px) saturate(1.5);
 }
 
-@media (max-width: 980px) {
-  .login-page {
-    grid-template-columns: 1fr;
-  }
-  .login-aside {
-    display: none;
+.login-scene .data-float {
+  backdrop-filter: blur(9px) saturate(1.3);
+}
+
+@media (max-width: 780px) {
+  .login-scene .login-card {
+    backdrop-filter: blur(20px) saturate(1.5);
   }
 }
 </style>

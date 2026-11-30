@@ -35,6 +35,10 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  /**
+   * 登录：portal 为 'admin' / 'user' 时后端会校验角色与入口是否匹配；
+   * 传空串则不校验（统一入口，角色完全按账号判定）。
+   */
   async function login(username: string, password: string, portal: Portal = '') {
     loading.value = true
     try {
