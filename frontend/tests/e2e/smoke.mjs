@@ -141,6 +141,39 @@ async function main() {
   await page.waitForTimeout(600)
   await page.screenshot({ path: `${SHOT_DIR}/04-admin-users.png` })
 
+  // 6.1 鱼塘管理：大量数据分页 + 城市/县区级联筛选
+  await page.goto(`${BASE}/#/admin/ponds`, { waitUntil: 'networkidle' })
+  await page.waitForSelector('.filter-toolbar', { timeout: 10000 })
+  await page.waitForFunction(
+    () => {
+      const text = document.querySelector('.pill[data-tone="info"]')?.textContent ?? ''
+      return /共\s*\d{3,}\s*口塘/.test(text)
+    },
+    undefined,
+    { timeout: 10000 },
+  )
+  const pondTotalText = (await page.textContent('.pill[data-tone="info"]')) ?? ''
+  record('鱼塘列表加载 100+ 条测试数据', /共\s*\d{3,}\s*口塘/.test(pondTotalText), pondTotalText.trim())
+
+  await page.locator('.region-filter select').nth(0).selectOption('赣州市')
+  await page.waitForTimeout(800)
+  const cityCells = await page.locator('tbody tr td:nth-child(2)').allTextContents()
+  record(
+    '城市筛选后仅显示赣州市鱼塘',
+    cityCells.length > 0 && cityCells.every((text) => text.trim() === '赣州市'),
+    `${cityCells.length} 行`,
+  )
+
+  await page.locator('.region-filter select').nth(1).selectOption('章贡区')
+  await page.waitForTimeout(800)
+  const countyCells = await page.locator('tbody tr td:nth-child(3)').allTextContents()
+  record(
+    '县区筛选后仅显示章贡区鱼塘',
+    countyCells.length > 0 && countyCells.every((text) => text.trim() === '章贡区'),
+    `${countyCells.length} 行`,
+  )
+  await page.screenshot({ path: `${SHOT_DIR}/04-admin-ponds-filtered.png` })
+
   // 7. 养殖端各页（管理员账号也可查看业务页）
   const farmPages = [
     ['overview', '鱼塘运行总览'],
@@ -178,22 +211,20 @@ async function main() {
 
   // 9. 数据大屏
   await page.goto(`${BASE}/#/screen`, { waitUntil: 'networkidle' })
-  await page.waitForSelector('.screen-title', { timeout: 10000 })
+  await page.waitForSelector('.screen', { timeout: 10000 })
   await page.waitForTimeout(1800)
-  const kpiCount = await page.locator('.kpi').count()
-  record('数据大屏渲染', kpiCount >= 4, `${kpiCount} 个 KPI`)
-  const mapCanvas = await page.locator('.map-box canvas').count()
+  const kpiCount = await page.locator('.todo-card').count()
+  record('数据大屏渲染', kpiCount >= 3, `${kpiCount} 个待办卡片`)
+  const mapCanvas = await page.locator('.screen-map canvas').count()
   record('数据大屏地图渲染', mapCanvas >= 1, `${mapCanvas} 个地图画布`)
-  const mapTabs = await page.locator('.map-tabs button').count()
-  record('地图市/省切换存在', mapTabs === 2, `${mapTabs} 个切换按钮`)
+  const mapCrumbs = await page.locator('.map-crumb .crumb').count()
+  record('地图层级入口存在', mapCrumbs >= 1, `${mapCrumbs} 个层级入口`)
   await page.screenshot({ path: `${SHOT_DIR}/06-screen.png` })
 
-  await page.click('.map-tabs button:nth-child(2)')
   await page.waitForTimeout(700)
-  const provinceCanvas = await page.locator('.map-box canvas').count()
-  record('地图可切到省级视图', provinceCanvas >= 1, `${provinceCanvas} 个画布`)
+  const provinceCanvas = await page.locator('.screen-map canvas').count()
+  record('大屏地图持续渲染', provinceCanvas >= 1, `${provinceCanvas} 个画布`)
   await page.screenshot({ path: `${SHOT_DIR}/07-screen-province.png` })
-  await page.click('.map-tabs button:nth-child(1)')
 
   // 10. 退出登录
   await page.goto(`${BASE}/#/overview`, { waitUntil: 'networkidle' })

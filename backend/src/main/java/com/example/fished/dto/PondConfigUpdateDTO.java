@@ -66,6 +66,12 @@ public class PondConfigUpdateDTO {
     @Size(max = 64, message = "地址（省市区）最多 64 个字符")
     private String addressRegion;
 
+    @Size(max = 32, message = "城市最多 32 个字符")
+    private String addressCity;
+
+    @Size(max = 32, message = "县区最多 32 个字符")
+    private String addressCounty;
+
     @Size(max = 128, message = "详细地址最多 128 个字符")
     private String addressDetail;
 

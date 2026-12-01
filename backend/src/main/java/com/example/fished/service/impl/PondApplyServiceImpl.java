@@ -22,6 +22,7 @@ import com.example.fished.vo.PondApplyVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -140,23 +141,43 @@ public class PondApplyServiceImpl implements PondApplyService {
     }
 
     @Override
-    public PageResult<PondApplyVO> pageQuery(String status, String applyType, int page, int size) {
+    public PageResult<PondApplyVO> pageQuery(String status, String applyType, String keyword,
+                                             String city, String county, int page, int size) {
         accessService.requireAdmin();
-        Page<PondApply> p = applyMapper.selectPage(new Page<>(page, size),
-                new LambdaQueryWrapper<PondApply>()
-                        .eq(status != null && !status.isBlank(), PondApply::getStatus, status)
-                        .eq(applyType != null && !applyType.isBlank(), PondApply::getApplyType, applyType)
-                        .orderByAsc(PondApply::getStatus)
-                        .orderByDesc(PondApply::getId));
 
-        Map<Long, String> pondNames = new HashMap<>();
+        LambdaQueryWrapper<PondApply> wrapper = new LambdaQueryWrapper<PondApply>()
+                .eq(StringUtils.hasText(status), PondApply::getStatus, status)
+                .eq(StringUtils.hasText(applyType), PondApply::getApplyType, applyType);
+
+        if (StringUtils.hasText(city) || StringUtils.hasText(county)) {
+            List<Long> locationPondIds = pondIdsByLocation(city, county, null);
+            if (locationPondIds.isEmpty()) {
+                return new PageResult<>(0, 0, page, size, List.of());
+            }
+            wrapper.in(PondApply::getPondId, locationPondIds);
+        }
+
+        if (StringUtils.hasText(keyword)) {
+            List<Long> keywordPondIds = pondIdsByLocation(null, null, keyword);
+            wrapper.and(w -> {
+                w.like(PondApply::getApplyBy, keyword)
+                        .or()
+                        .like(PondApply::getReason, keyword);
+                if (!keywordPondIds.isEmpty()) {
+                    w.or().in(PondApply::getPondId, keywordPondIds);
+                }
+            });
+        }
+
+        wrapper.orderByAsc(PondApply::getStatus).orderByDesc(PondApply::getId);
+        Page<PondApply> p = applyMapper.selectPage(new Page<>(page, size), wrapper);
+
         Map<Long, PondConfig> ponds = new HashMap<>();
         Map<Long, String> owners = new HashMap<>();
         for (PondApply apply : p.getRecords()) {
             PondConfig pond = pondConfigMapper.selectById(apply.getPondId());
             if (pond != null) {
                 ponds.put(pond.getId(), pond);
-                pondNames.put(pond.getId(), pond.getPondName());
                 if (pond.getOwnerId() != null && !owners.containsKey(pond.getOwnerId())) {
                     SysUser owner = sysUserMapper.selectById(pond.getOwnerId());
                     owners.put(pond.getOwnerId(), owner == null ? null : owner.getUsername());
@@ -171,6 +192,24 @@ public class PondApplyServiceImpl implements PondApplyService {
                 })
                 .toList();
         return PageResult.of(p, vos);
+    }
+
+    private List<Long> pondIdsByLocation(String city, String county, String keyword) {
+        LambdaQueryWrapper<PondConfig> wrapper = new LambdaQueryWrapper<PondConfig>()
+                .select(PondConfig::getId)
+                .eq(StringUtils.hasText(city), PondConfig::getAddressCity, city)
+                .eq(StringUtils.hasText(county), PondConfig::getAddressCounty, county)
+                .and(StringUtils.hasText(keyword), w -> w
+                        .like(PondConfig::getPondName, keyword)
+                        .or()
+                        .like(PondConfig::getAddressRegion, keyword)
+                        .or()
+                        .like(PondConfig::getAddressDetail, keyword)
+                        .or()
+                        .like(PondConfig::getSpecies, keyword));
+        return pondConfigMapper.selectList(wrapper).stream()
+                .map(PondConfig::getId)
+                .toList();
     }
 
     @Override
@@ -259,6 +298,8 @@ public class PondApplyServiceImpl implements PondApplyService {
         config.setAeratorPowerKw(dto.getAeratorPowerKw());
 
         config.setAddressRegion(dto.getAddressRegion());
+        config.setAddressCity(dto.getAddressCity());
+        config.setAddressCounty(dto.getAddressCounty());
         config.setAddressDetail(dto.getAddressDetail());
         config.setAreaMu(dto.getAreaMu());
         config.setAvgDepth(dto.getAvgDepth());

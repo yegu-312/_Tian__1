@@ -2,6 +2,7 @@ package com.example.fished.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.fished.common.BusinessException;
+import com.example.fished.common.PageResult;
 import com.example.fished.common.Result;
 import com.example.fished.common.UserContext;
 import com.example.fished.entity.Alert;
@@ -21,12 +22,15 @@ import com.example.fished.sim.PondManager;
 import com.example.fished.vo.AlertVO;
 import com.example.fished.vo.OperationLogVO;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 管理端接口：全站概览、用户管理。
@@ -88,26 +92,82 @@ public class AdminController {
         return Result.success(stats);
     }
 
-    /** 用户列表，附带每人塘口数 */
+    /** 用户列表，附带每人塘口数与主要区域；支持搜索、角色、状态、城市/县区筛选 */
     @GetMapping("/users")
-    public Result<List<Map<String, Object>>> users() {
+    public Result<PageResult<Map<String, Object>>> users(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String role,
+            @RequestParam(required = false) Integer enabled,
+            @RequestParam(required = false) String city,
+            @RequestParam(required = false) String county) {
         accessService.requireAdmin();
-        List<SysUser> users = sysUserMapper.selectList(
-                new LambdaQueryWrapper<SysUser>().orderByAsc(SysUser::getId));
-        List<Map<String, Object>> list = new ArrayList<>();
-        for (SysUser user : users) {
-            Long pondCount = pondConfigMapper.selectCount(
-                    new LambdaQueryWrapper<PondConfig>().eq(PondConfig::getOwnerId, user.getId()));
+
+        LambdaQueryWrapper<SysUser> wrapper = new LambdaQueryWrapper<SysUser>()
+                .eq(StringUtils.hasText(role), SysUser::getRole, role)
+                .eq(enabled != null, SysUser::getEnabled, enabled)
+                .and(StringUtils.hasText(keyword), w -> w
+                        .like(SysUser::getUsername, keyword)
+                        .or()
+                        .like(SysUser::getDisplayName, keyword));
+        if (StringUtils.hasText(city) || StringUtils.hasText(county)) {
+            List<Long> ownerIds = pondOwnerIds(city, county);
+            if (ownerIds.isEmpty()) {
+                return Result.success(emptyPage(page, size));
+            }
+            wrapper.in(SysUser::getId, ownerIds);
+        }
+        wrapper.orderByAsc(SysUser::getId);
+
+        Page<SysUser> p = sysUserMapper.selectPage(new Page<>(page, size), wrapper);
+        List<Long> userIds = p.getRecords().stream().map(SysUser::getId).toList();
+        List<PondConfig> ownedPonds = userIds.isEmpty()
+                ? List.of()
+                : pondConfigMapper.selectList(new LambdaQueryWrapper<PondConfig>()
+                        .in(PondConfig::getOwnerId, userIds)
+                        .orderByAsc(PondConfig::getAddressCity)
+                        .orderByAsc(PondConfig::getAddressCounty));
+
+        Map<Long, List<PondConfig>> byOwner = new HashMap<>();
+        for (PondConfig pond : ownedPonds) {
+            byOwner.computeIfAbsent(pond.getOwnerId(), ignored -> new ArrayList<>()).add(pond);
+        }
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (SysUser user : p.getRecords()) {
+            List<PondConfig> ponds = byOwner.getOrDefault(user.getId(), List.of());
+            Set<String> cityNames = new LinkedHashSet<>();
+            Set<String> countyNames = new LinkedHashSet<>();
+            for (PondConfig pond : ponds) {
+                if (StringUtils.hasText(pond.getAddressCity())) cityNames.add(pond.getAddressCity());
+                if (StringUtils.hasText(pond.getAddressCounty())) countyNames.add(pond.getAddressCounty());
+            }
+            String region;
+            if (cityNames.isEmpty()) {
+                region = null;
+            } else if (cityNames.size() == 1) {
+                String cityName = cityNames.iterator().next();
+                region = countyNames.size() <= 1
+                        ? cityName + (countyNames.isEmpty() ? "" : " · " + countyNames.iterator().next())
+                        : cityName + " · " + countyNames.size() + " 个县区";
+            } else {
+                region = cityNames.size() + " 个城市 · " + countyNames.size() + " 个县区";
+            }
+
             Map<String, Object> row = new HashMap<>();
             row.put("id", user.getId());
             row.put("username", user.getUsername());
             row.put("displayName", user.getDisplayName());
             row.put("role", user.getRole());
             row.put("enabled", user.getEnabled());
-            row.put("pondCount", pondCount == null ? 0 : pondCount);
-            list.add(row);
+            row.put("pondCount", ponds.size());
+            row.put("city", cityNames.isEmpty() ? null : cityNames.iterator().next());
+            row.put("county", countyNames.isEmpty() ? null : countyNames.iterator().next());
+            row.put("region", region);
+            rows.add(row);
         }
-        return Result.success(list);
+        return Result.success(PageResult.of(p, rows));
     }
 
     /** 启用 / 停用账号 */
@@ -210,20 +270,45 @@ public class AdminController {
         return Result.success();
     }
 
-    /** 全站告警：管理员看所有塘口的告警 */
+    /** 全站告警：管理员看所有塘口的告警；支持搜索、状态、城市/县区筛选 */
     @GetMapping("/alerts")
-    public Result<com.example.fished.common.PageResult<AlertVO>> alerts(
+    public Result<PageResult<AlertVO>> alerts(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "15") int size,
-            @RequestParam(required = false) String level) {
+            @RequestParam(required = false) String level,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String city,
+            @RequestParam(required = false) String county) {
         accessService.requireAdmin();
-        Page<Alert> p = alertMapper.selectPage(new Page<>(page, size),
-                new LambdaQueryWrapper<Alert>()
-                        .eq(level != null && !level.isBlank(), Alert::getLevel, level)
-                        .orderByDesc(Alert::getPondTime)
-                        .orderByDesc(Alert::getId));
+
+        LambdaQueryWrapper<Alert> wrapper = new LambdaQueryWrapper<Alert>()
+                .eq(StringUtils.hasText(level), Alert::getLevel, level)
+                .eq(StringUtils.hasText(status), Alert::getStatus, status);
+
+        if (StringUtils.hasText(city) || StringUtils.hasText(county)) {
+            List<Long> locationPondIds = pondIdsByLocation(city, county, null);
+            if (locationPondIds.isEmpty()) {
+                return Result.success(emptyPage(page, size));
+            }
+            wrapper.in(Alert::getPondId, locationPondIds);
+        }
+
+        if (StringUtils.hasText(keyword)) {
+            List<Long> keywordPondIds = pondIdsByLocation(null, null, keyword);
+            wrapper.and(w -> {
+                w.like(Alert::getMessage, keyword);
+                if (!keywordPondIds.isEmpty()) {
+                    w.or().in(Alert::getPondId, keywordPondIds);
+                }
+            });
+        }
+        wrapper.orderByDesc(Alert::getPondTime).orderByDesc(Alert::getId);
+
+        Page<Alert> p = alertMapper.selectPage(new Page<>(page, size), wrapper);
         List<AlertVO> vos = p.getRecords().stream().map(AlertVO::from).toList();
-        return Result.success(com.example.fished.common.PageResult.of(p, vos));
+        enrichAlertPonds(vos);
+        return Result.success(PageResult.of(p, vos));
     }
 
     /** 管理员确认告警 */
@@ -283,40 +368,78 @@ public class AdminController {
         return Result.success(detail);
     }
 
-    /** 全站操作日志 */
+    /** 全站操作日志：支持关键词、模块、动作、操作人筛选 */
     @GetMapping("/logs")
-    public Result<com.example.fished.common.PageResult<OperationLogVO>> logs(
+    public Result<PageResult<OperationLogVO>> logs(
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "15") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String module,
+            @RequestParam(required = false) String action,
+            @RequestParam(required = false) String operator) {
         accessService.requireAdmin();
-        Page<OperationLog> p = operationLogMapper.selectPage(new Page<>(page, size),
-                new LambdaQueryWrapper<OperationLog>().orderByDesc(OperationLog::getId));
+
+        LambdaQueryWrapper<OperationLog> wrapper = new LambdaQueryWrapper<OperationLog>()
+                .eq(StringUtils.hasText(module), OperationLog::getModule, module)
+                .eq(StringUtils.hasText(action), OperationLog::getAction, action)
+                .eq(StringUtils.hasText(operator), OperationLog::getOperator, operator)
+                .and(StringUtils.hasText(keyword), w -> w
+                        .like(OperationLog::getDetail, keyword)
+                        .or()
+                        .like(OperationLog::getOperator, keyword)
+                        .or()
+                        .like(OperationLog::getModule, keyword)
+                        .or()
+                        .like(OperationLog::getAction, keyword))
+                .orderByDesc(OperationLog::getCreateTime)
+                .orderByDesc(OperationLog::getId);
+
+        Page<OperationLog> p = operationLogMapper.selectPage(new Page<>(page, size), wrapper);
         List<OperationLogVO> vos = p.getRecords().stream().map(OperationLogVO::from).toList();
-        return Result.success(com.example.fished.common.PageResult.of(p, vos));
+        return Result.success(PageResult.of(p, vos));
     }
 
-    /** 管理端塘口总表：含归属用户 */
+    /** 管理端塘口总表：支持搜索、城市/县区、生命周期与状态筛选、服务端分页 */
     @GetMapping("/ponds")
-    public Result<List<Map<String, Object>>> ponds() {
+    public Result<PageResult<Map<String, Object>>> ponds(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String city,
+            @RequestParam(required = false) String county,
+            @RequestParam(required = false) String lifecycle,
+            @RequestParam(required = false) String status) {
         accessService.requireAdmin();
-        List<PondConfig> ponds = pondConfigMapper.selectList(
-                new LambdaQueryWrapper<PondConfig>().orderByAsc(PondConfig::getId));
-        Map<Long, String> owners = new HashMap<>();
+
+        LambdaQueryWrapper<PondConfig> wrapper = new LambdaQueryWrapper<PondConfig>()
+                .eq(StringUtils.hasText(city), PondConfig::getAddressCity, city)
+                .eq(StringUtils.hasText(county), PondConfig::getAddressCounty, county)
+                .eq(StringUtils.hasText(lifecycle), PondConfig::getLifecycle, lifecycle)
+                .eq(StringUtils.hasText(status), PondConfig::getStatus, status)
+                .and(StringUtils.hasText(keyword), w -> w
+                        .like(PondConfig::getPondName, keyword)
+                        .or()
+                        .like(PondConfig::getAddressRegion, keyword)
+                        .or()
+                        .like(PondConfig::getAddressDetail, keyword)
+                        .or()
+                        .like(PondConfig::getSpecies, keyword))
+                .orderByAsc(PondConfig::getAddressCity)
+                .orderByAsc(PondConfig::getAddressCounty)
+                .orderByAsc(PondConfig::getId);
+
+        Page<PondConfig> p = pondConfigMapper.selectPage(new Page<>(page, size), wrapper);
+        Map<Long, String> owners = ownerNames(p.getRecords());
         List<Map<String, Object>> list = new ArrayList<>();
-        for (PondConfig pond : ponds) {
-            String ownerName = null;
-            if (pond.getOwnerId() != null) {
-                ownerName = owners.computeIfAbsent(pond.getOwnerId(), oid -> {
-                    SysUser owner = sysUserMapper.selectById(oid);
-                    return owner == null ? null : (owner.getDisplayName() == null
-                            ? owner.getUsername() : owner.getDisplayName());
-                });
-            }
+        for (PondConfig pond : p.getRecords()) {
             Map<String, Object> row = new HashMap<>();
             row.put("id", pond.getId());
             row.put("pondName", pond.getPondName());
-            row.put("ownerName", ownerName);
+            row.put("ownerName", pond.getOwnerId() == null ? null : owners.get(pond.getOwnerId()));
             row.put("addressRegion", pond.getAddressRegion());
+            row.put("addressCity", pond.getAddressCity());
+            row.put("addressCounty", pond.getAddressCounty());
+            row.put("addressDetail", pond.getAddressDetail());
             row.put("areaMu", pond.getAreaMu());
             row.put("species", pond.getSpecies());
             row.put("cultureMode", pond.getCultureMode());
@@ -324,6 +447,74 @@ public class AdminController {
             row.put("status", pond.getStatus());
             list.add(row);
         }
-        return Result.success(list);
+        return Result.success(PageResult.of(p, list));
+    }
+
+    private List<Long> pondOwnerIds(String city, String county) {
+        LambdaQueryWrapper<PondConfig> wrapper = new LambdaQueryWrapper<PondConfig>()
+                .select(PondConfig::getOwnerId)
+                .isNotNull(PondConfig::getOwnerId)
+                .eq(StringUtils.hasText(city), PondConfig::getAddressCity, city)
+                .eq(StringUtils.hasText(county), PondConfig::getAddressCounty, county);
+        return pondConfigMapper.selectList(wrapper).stream()
+                .map(PondConfig::getOwnerId)
+                .distinct()
+                .toList();
+    }
+
+    private List<Long> pondIdsByLocation(String city, String county, String keyword) {
+        LambdaQueryWrapper<PondConfig> wrapper = new LambdaQueryWrapper<PondConfig>()
+                .select(PondConfig::getId)
+                .eq(StringUtils.hasText(city), PondConfig::getAddressCity, city)
+                .eq(StringUtils.hasText(county), PondConfig::getAddressCounty, county)
+                .and(StringUtils.hasText(keyword), w -> w
+                        .like(PondConfig::getPondName, keyword)
+                        .or()
+                        .like(PondConfig::getAddressRegion, keyword)
+                        .or()
+                        .like(PondConfig::getAddressDetail, keyword)
+                        .or()
+                        .like(PondConfig::getSpecies, keyword));
+        return pondConfigMapper.selectList(wrapper).stream()
+                .map(PondConfig::getId)
+                .toList();
+    }
+
+    private Map<Long, String> ownerNames(List<PondConfig> ponds) {
+        Set<Long> ownerIds = new LinkedHashSet<>();
+        for (PondConfig pond : ponds) {
+            if (pond.getOwnerId() != null) ownerIds.add(pond.getOwnerId());
+        }
+        Map<Long, String> names = new HashMap<>();
+        if (ownerIds.isEmpty()) return names;
+        for (SysUser owner : sysUserMapper.selectBatchIds(ownerIds)) {
+            names.put(owner.getId(), owner.getDisplayName() == null
+                    ? owner.getUsername() : owner.getDisplayName());
+        }
+        return names;
+    }
+
+    private void enrichAlertPonds(List<AlertVO> alerts) {
+        Set<Long> pondIds = new LinkedHashSet<>();
+        for (AlertVO alert : alerts) {
+            if (alert.getPondId() != null) pondIds.add(alert.getPondId());
+        }
+        if (pondIds.isEmpty()) return;
+        Map<Long, PondConfig> ponds = new HashMap<>();
+        for (PondConfig pond : pondConfigMapper.selectBatchIds(pondIds)) {
+            ponds.put(pond.getId(), pond);
+        }
+        for (AlertVO alert : alerts) {
+            PondConfig pond = ponds.get(alert.getPondId());
+            if (pond == null) continue;
+            alert.setPondName(pond.getPondName());
+            alert.setAddressRegion(pond.getAddressRegion());
+            alert.setAddressCity(pond.getAddressCity());
+            alert.setAddressCounty(pond.getAddressCounty());
+        }
+    }
+
+    private <T> PageResult<T> emptyPage(int page, int size) {
+        return new PageResult<>(0, 0, page, size, List.of());
     }
 }

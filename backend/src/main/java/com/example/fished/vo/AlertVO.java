@@ -15,6 +15,10 @@ public class AlertVO {
 
     private Long id;
     private Long pondId;
+    private String pondName;
+    private String addressRegion;
+    private String addressCity;
+    private String addressCounty;
 
     private String alertType;
     private String alertTypeDesc;//类型中文

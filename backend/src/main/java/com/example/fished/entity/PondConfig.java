@@ -35,6 +35,10 @@ public class PondConfig extends  BaseEntity {
 
     /** 地址（省市区） */
     private String addressRegion;
+    /** 城市（管理端地区筛选） */
+    private String addressCity;
+    /** 县区（管理端地区筛选） */
+    private String addressCounty;
     /** 详细地址 */
     private String addressDetail;
     /** 水面面积（亩） */

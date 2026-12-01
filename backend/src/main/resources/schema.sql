@@ -321,3 +321,40 @@ CREATE TABLE IF NOT EXISTS sys_notice (
     PRIMARY KEY (id),
     KEY idx_notice_published (published, publish_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='平台公告';
+
+-- 塘口地区拆分：管理端按城市 / 县区筛选。已有库补列；新库由调用方建表时一并包含。
+SET @pond_address_city_exists = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'pond_config'
+      AND column_name = 'address_city'
+);
+SET @pond_address_city_ddl = IF(@pond_config_exists > 0 AND @pond_address_city_exists = 0,
+    'ALTER TABLE pond_config ADD COLUMN address_city VARCHAR(32) DEFAULT NULL',
+    'SELECT 1');
+PREPARE pond_address_city_stmt FROM @pond_address_city_ddl;
+EXECUTE pond_address_city_stmt;
+DEALLOCATE PREPARE pond_address_city_stmt;
+
+SET @pond_address_county_exists = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'pond_config'
+      AND column_name = 'address_county'
+);
+SET @pond_address_county_ddl = IF(@pond_config_exists > 0 AND @pond_address_county_exists = 0,
+    'ALTER TABLE pond_config ADD COLUMN address_county VARCHAR(32) DEFAULT NULL',
+    'SELECT 1');
+PREPARE pond_address_county_stmt FROM @pond_address_county_ddl;
+EXECUTE pond_address_county_stmt;
+DEALLOCATE PREPARE pond_address_county_stmt;
+
+SET @pond_region_index_exists = (
+    SELECT COUNT(*) FROM information_schema.statistics
+    WHERE table_schema = DATABASE() AND table_name = 'pond_config'
+      AND index_name = 'idx_pond_region'
+);
+SET @pond_region_index_ddl = IF(@pond_config_exists > 0 AND @pond_region_index_exists = 0,
+    'ALTER TABLE pond_config ADD INDEX idx_pond_region (address_city, address_county)',
+    'SELECT 1');
+PREPARE pond_region_index_stmt FROM @pond_region_index_ddl;
+EXECUTE pond_region_index_stmt;
+DEALLOCATE PREPARE pond_region_index_stmt;

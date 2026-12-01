@@ -14,11 +14,27 @@ import type {
 export const adminApi = {
   stats: () => http.get<AdminStats>('/admin/stats'),
 
-  users: () => http.get<AdminUser[]>('/admin/users'),
+  users: (params: {
+    page?: number
+    size?: number
+    keyword?: string
+    role?: string
+    enabled?: number
+    city?: string
+    county?: string
+  } = {}) => http.get<PageResult<AdminUser>>('/admin/users', { params }),
   user: (id: number) => http.get<AdminUser>(`/admin/users/${id}`),
   toggleUser: (id: number) => http.post<AdminUser>(`/admin/users/${id}/toggle`),
 
-  ponds: () => http.get<AdminPond[]>('/admin/ponds'),
+  ponds: (params: {
+    page?: number
+    size?: number
+    keyword?: string
+    city?: string
+    county?: string
+    lifecycle?: string
+    status?: string
+  } = {}) => http.get<PageResult<AdminPond>>('/admin/ponds', { params }),
   pond: (id: number) => http.get<Record<string, unknown>>(`/admin/ponds/${id}`),
 
   settings: () => http.get<AdminSettings>('/admin/settings'),
@@ -29,15 +45,35 @@ export const adminApi = {
     http.post<Notice>('/admin/notices', payload),
   toggleNotice: (id: number) => http.post<Notice>(`/admin/notices/${id}/toggle`),
 
-  alerts: (params: { level?: string; status?: string; page?: number; size?: number } = {}) =>
-    http.get<PageResult<Alert>>('/admin/alerts', { params }),
+  alerts: (params: {
+    level?: string
+    status?: string
+    keyword?: string
+    city?: string
+    county?: string
+    page?: number
+    size?: number
+  } = {}) => http.get<PageResult<Alert>>('/admin/alerts', { params }),
   ackAlert: (id: number) => http.post<void>(`/admin/alerts/${id}/ack`),
 
-  logs: (params: { page?: number; size?: number } = {}) =>
-    http.get<PageResult<OperationLog>>('/admin/logs', { params }),
+  logs: (params: {
+    page?: number
+    size?: number
+    keyword?: string
+    module?: string
+    action?: string
+    operator?: string
+  } = {}) => http.get<PageResult<OperationLog>>('/admin/logs', { params }),
 
-  applies: (params: { page?: number; size?: number; status?: string } = {}) =>
-    http.get<PageResult<PondApply>>('/pond-applies/page', { params }),
+  applies: (params: {
+    page?: number
+    size?: number
+    status?: string
+    applyType?: string
+    keyword?: string
+    city?: string
+    county?: string
+  } = {}) => http.get<PageResult<PondApply>>('/pond-applies/page', { params }),
   pendingCount: () => http.get<{ count: number }>('/pond-applies/pending-count'),
   approve: (id: number) => http.post<void>(`/pond-applies/${id}/approve`),
   reject: (id: number, note?: string) =>

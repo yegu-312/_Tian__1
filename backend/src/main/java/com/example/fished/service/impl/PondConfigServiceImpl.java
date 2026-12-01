@@ -62,6 +62,8 @@ public class PondConfigServiceImpl extends ServiceImpl<PondConfigMapper, PondCon
 
         // 塘口档案：允许为空，前端按需填写
         entity.setAddressRegion(dto.getAddressRegion());
+        entity.setAddressCity(dto.getAddressCity());
+        entity.setAddressCounty(dto.getAddressCounty());
         entity.setAddressDetail(dto.getAddressDetail());
         entity.setAreaMu(dto.getAreaMu());
         entity.setAvgDepth(dto.getAvgDepth());

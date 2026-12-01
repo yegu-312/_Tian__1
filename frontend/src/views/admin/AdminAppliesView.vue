@@ -2,8 +2,9 @@
 import { computed, onMounted, ref } from 'vue'
 import { useUiStore } from '@/stores/ui'
 import { adminApi } from '@/api/admin'
-import type { PondApply } from '@/api/types'
+import type { PageResult, PondApply } from '@/api/types'
 import { dateTime, num } from '@/utils/format'
+import RegionFilter from '@/components/admin/RegionFilter.vue'
 
 const ui = useUiStore()
 
@@ -15,18 +16,31 @@ const tabs = [
 ]
 
 const status = ref('pending')
+const applyType = ref('')
+const keyword = ref('')
+const city = ref('')
+const county = ref('')
 const page = ref(1)
-const size = 10
+const size = ref(10)
 const loading = ref(false)
-const data = ref<{ total: number; pages: number; current: number; records: PondApply[] } | null>(null)
+const data = ref<PageResult<PondApply> | null>(null)
 
 const rows = computed(() => data.value?.records ?? [])
+const total = computed(() => data.value?.total ?? 0)
 const totalPages = computed(() => data.value?.pages ?? 0)
 
 async function load() {
   loading.value = true
   try {
-    data.value = await adminApi.applies({ page: page.value, size, status: status.value || undefined })
+    data.value = await adminApi.applies({
+      page: page.value,
+      size: size.value,
+      status: status.value || undefined,
+      applyType: applyType.value || undefined,
+      keyword: keyword.value.trim() || undefined,
+      city: city.value || undefined,
+      county: county.value || undefined,
+    } as Parameters<typeof adminApi.applies>[0])
   } catch (e) {
     ui.error((e as Error).message)
   } finally {
@@ -36,6 +50,21 @@ async function load() {
 
 function switchTab(next: string) {
   status.value = next
+  page.value = 1
+  load()
+}
+
+function applyFilter() {
+  page.value = 1
+  load()
+}
+
+function resetFilter() {
+  keyword.value = ''
+  applyType.value = ''
+  city.value = ''
+  county.value = ''
+  status.value = 'pending'
   page.value = 1
   load()
 }
@@ -69,11 +98,16 @@ function go(delta: number) {
   load()
 }
 
+function changeSize() {
+  page.value = 1
+  load()
+}
+
 onMounted(load)
 </script>
 
 <template>
-  <div class="toolbar" style="margin-bottom: 14px">
+  <div class="toolbar tabs-toolbar">
     <div class="tabs">
       <button
         v-for="tab in tabs"
@@ -85,7 +119,24 @@ onMounted(load)
         {{ tab.label }}
       </button>
     </div>
-    <span class="small muted">共 {{ data?.total ?? 0 }} 条</span>
+    <span class="small muted">共 {{ total }} 条</span>
+  </div>
+
+  <div class="toolbar filter-toolbar">
+    <input
+      v-model="keyword"
+      class="input search-input"
+      placeholder="搜索鱼塘、申请人或说明"
+      @keyup.enter="applyFilter"
+    />
+    <select v-model="applyType" class="select" @change="applyFilter">
+      <option value="">全部类型</option>
+      <option value="create">建塘申请</option>
+      <option value="dispose">弃置申请</option>
+    </select>
+    <RegionFilter v-model:city="city" v-model:county="county" @change="applyFilter" />
+    <button class="btn btn-primary" :disabled="loading" @click="applyFilter">查询</button>
+    <button class="btn" :disabled="loading" @click="resetFilter">重置</button>
     <div class="grow" />
     <button class="btn" :disabled="loading" @click="load">刷新</button>
   </div>
@@ -99,8 +150,9 @@ onMounted(load)
               <th>鱼塘</th>
               <th>类型</th>
               <th>申请人</th>
-              <th>档案摘要</th>
-              <th>说明</th>
+              <th>城市</th>
+              <th>县区</th>
+              <th>规模 / 品种</th>
               <th>提交时间</th>
               <th>状态</th>
               <th>操作</th>
@@ -110,15 +162,19 @@ onMounted(load)
             <tr v-for="item in rows" :key="item.id">
               <td>
                 <strong>{{ item.pondName || `鱼塘 #${item.pondId}` }}</strong>
-                <div v-if="item.ownerName" class="small muted">{{ item.ownerName }}</div>
+                <div v-if="item.reason" class="small muted reason">{{ item.reason }}</div>
               </td>
               <td><span class="tag">{{ item.applyTypeDesc }}</span></td>
-              <td>{{ item.applyBy }}</td>
+              <td>
+                {{ item.applyBy }}
+                <div v-if="item.ownerName" class="small muted">{{ item.ownerName }}</div>
+              </td>
+              <td>{{ item.addressCity || '—' }}</td>
+              <td>{{ item.addressCounty || '—' }}</td>
               <td class="small">
-                {{ item.addressRegion || '—' }} · {{ num(item.areaMu, 1) }} 亩
+                {{ num(item.areaMu, 1) }} 亩
                 <div class="muted">{{ item.species || '未填品种' }} / {{ item.cultureMode || '未填模式' }}</div>
               </td>
-              <td style="max-width: 240px" class="small">{{ item.reason || '—' }}</td>
               <td class="num">{{ dateTime(item.applyTime) }}</td>
               <td>
                 <span
@@ -138,24 +194,52 @@ onMounted(load)
               </td>
             </tr>
             <tr v-if="!rows.length">
-              <td colspan="8"><div class="empty">{{ loading ? '加载中…' : '没有符合条件的申请' }}</div></td>
+              <td colspan="9"><div class="empty">{{ loading ? '加载中…' : '没有符合条件的申请' }}</div></td>
             </tr>
           </tbody>
         </table>
       </div>
 
       <div class="pager">
-        <span class="small muted">第 {{ page }} / {{ totalPages || 1 }} 页</span>
+        <span class="small muted">共 {{ total }} 条 · 第 {{ page }} / {{ totalPages || 1 }} 页</span>
+        <select v-model.number="size" class="select page-size" @change="changeSize">
+          <option :value="10">10 条/页</option>
+          <option :value="20">20 条/页</option>
+          <option :value="50">50 条/页</option>
+        </select>
         <button class="btn btn-sm" :disabled="page <= 1 || loading" @click="go(-1)">上一页</button>
-        <button class="btn btn-sm" :disabled="!totalPages || page >= totalPages || loading" @click="go(1)">
-          下一页
-        </button>
+        <button class="btn btn-sm" :disabled="!totalPages || page >= totalPages || loading" @click="go(1)">下一页</button>
       </div>
     </div>
   </section>
 </template>
 
 <style scoped>
+.tabs-toolbar {
+  margin-bottom: 10px;
+}
+
+.filter-toolbar {
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.search-input {
+  width: 280px;
+}
+
+.filter-toolbar .select {
+  width: 140px;
+  flex: 0 0 140px;
+}
+
+.reason {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .pager {
   display: flex;
   align-items: center;
@@ -163,5 +247,24 @@ onMounted(load)
   gap: 10px;
   padding: 12px 16px;
   border-top: 1px solid var(--border);
+}
+
+.page-size {
+  width: 106px;
+}
+
+@media (max-width: 900px) {
+  .search-input {
+    width: 100%;
+  }
+
+  .filter-toolbar .select {
+    flex: 1;
+    width: auto;
+  }
+
+  .pager {
+    flex-wrap: wrap;
+  }
 }
 </style>

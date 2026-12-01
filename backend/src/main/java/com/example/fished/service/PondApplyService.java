@@ -24,8 +24,9 @@ public interface PondApplyService {
     /** 我的申请列表 */
     List<PondApplyVO> myApplies();
 
-    /** 管理端分页查询审批单 */
-    PageResult<PondApplyVO> pageQuery(String status, String applyType, int page, int size);
+    /** 管理端分页查询审批单，支持关键词 / 城市 / 县区筛选 */
+    PageResult<PondApplyVO> pageQuery(String status, String applyType, String keyword,
+                                      String city, String county, int page, int size);
 
     /** 待审数量（管理端角标） */
     long pendingCount();

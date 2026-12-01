@@ -2,30 +2,68 @@
 import { computed, onMounted, ref } from 'vue'
 import { useUiStore } from '@/stores/ui'
 import { adminApi } from '@/api/admin'
-import type { AdminUser } from '@/api/types'
+import type { AdminUser, PageResult } from '@/api/types'
+import RegionFilter from '@/components/admin/RegionFilter.vue'
 
 const ui = useUiStore()
 const loading = ref(false)
-const users = ref<AdminUser[]>([])
+const data = ref<PageResult<AdminUser> | null>(null)
 const keyword = ref('')
+const role = ref('')
+const enabled = ref('')
+const city = ref('')
+const county = ref('')
+const page = ref(1)
+const size = ref(20)
 
-const filtered = computed(() => {
-  const key = keyword.value.trim().toLowerCase()
-  if (!key) return users.value
-  return users.value.filter(
-    (u) => u.username.toLowerCase().includes(key) || (u.displayName ?? '').toLowerCase().includes(key),
-  )
-})
+const rows = computed(() => data.value?.records ?? [])
+const total = computed(() => data.value?.total ?? 0)
+const totalPages = computed(() => data.value?.pages ?? 0)
 
 async function load() {
   loading.value = true
   try {
-    users.value = await adminApi.users()
+    data.value = await adminApi.users({
+      page: page.value,
+      size: size.value,
+      keyword: keyword.value.trim() || undefined,
+      role: role.value || undefined,
+      enabled: enabled.value === '' ? undefined : Number(enabled.value),
+      city: city.value || undefined,
+      county: county.value || undefined,
+    })
   } catch (e) {
     ui.error((e as Error).message)
   } finally {
     loading.value = false
   }
+}
+
+function applyFilter() {
+  page.value = 1
+  load()
+}
+
+function resetFilter() {
+  keyword.value = ''
+  role.value = ''
+  enabled.value = ''
+  city.value = ''
+  county.value = ''
+  page.value = 1
+  load()
+}
+
+function go(delta: number) {
+  const next = page.value + delta
+  if (next < 1 || (totalPages.value && next > totalPages.value)) return
+  page.value = next
+  load()
+}
+
+function changeSize() {
+  page.value = 1
+  load()
 }
 
 async function toggle(user: AdminUser) {
@@ -44,11 +82,28 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="toolbar" style="margin-bottom: 14px">
-    <input v-model="keyword" class="input" placeholder="搜索账号或显示名" style="width: 240px" />
-    <span class="small muted">共 {{ filtered.length }} 个账号</span>
+  <div class="toolbar filter-toolbar">
+    <input
+      v-model="keyword"
+      class="input search-input"
+      placeholder="搜索账号或显示名"
+      @keyup.enter="applyFilter"
+    />
+    <select v-model="role" class="select" @change="applyFilter">
+      <option value="">全部角色</option>
+      <option value="admin">管理员</option>
+      <option value="farmer">养殖户</option>
+    </select>
+    <select v-model="enabled" class="select" @change="applyFilter">
+      <option value="">全部状态</option>
+      <option value="1">启用</option>
+      <option value="0">停用</option>
+    </select>
+    <RegionFilter v-model:city="city" v-model:county="county" @change="applyFilter" />
+    <button class="btn btn-primary" :disabled="loading" @click="applyFilter">查询</button>
+    <button class="btn" :disabled="loading" @click="resetFilter">重置</button>
     <div class="grow" />
-    <button class="btn" :disabled="loading" @click="load">刷新</button>
+    <span class="small muted">共 {{ total }} 个账号</span>
   </div>
 
   <section class="card">
@@ -60,13 +115,14 @@ onMounted(load)
               <th>账号</th>
               <th>显示名称</th>
               <th>角色</th>
+              <th>主要区域</th>
               <th>鱼塘数</th>
               <th>状态</th>
               <th>操作</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="user in filtered" :key="user.id">
+            <tr v-for="user in rows" :key="user.id">
               <td class="mono">{{ user.username }}</td>
               <td>{{ user.displayName || '—' }}</td>
               <td>
@@ -74,6 +130,7 @@ onMounted(load)
                   {{ user.role === 'admin' ? '管理员' : '养殖户' }}
                 </span>
               </td>
+              <td>{{ user.region || '—' }}</td>
               <td class="num">{{ user.pondCount }}</td>
               <td>
                 <span class="pill" :data-tone="user.enabled ? 'success' : 'muted'">
@@ -86,12 +143,66 @@ onMounted(load)
                 </button>
               </td>
             </tr>
-            <tr v-if="!filtered.length">
-              <td colspan="6"><div class="empty">{{ loading ? '加载中…' : '没有匹配的账号' }}</div></td>
+            <tr v-if="!rows.length">
+              <td colspan="7"><div class="empty">{{ loading ? '加载中…' : '没有匹配的账号' }}</div></td>
             </tr>
           </tbody>
         </table>
       </div>
+
+      <div class="pager">
+        <span class="small muted">共 {{ total }} 条 · 第 {{ page }} / {{ totalPages || 1 }} 页</span>
+        <select v-model.number="size" class="select page-size" @change="changeSize">
+          <option :value="20">20 条/页</option>
+          <option :value="50">50 条/页</option>
+          <option :value="100">100 条/页</option>
+        </select>
+        <button class="btn btn-sm" :disabled="page <= 1 || loading" @click="go(-1)">上一页</button>
+        <button class="btn btn-sm" :disabled="!totalPages || page >= totalPages || loading" @click="go(1)">下一页</button>
+      </div>
     </div>
   </section>
 </template>
+
+<style scoped>
+.filter-toolbar {
+  flex-wrap: wrap;
+}
+
+.search-input {
+  width: 240px;
+}
+
+.filter-toolbar .select {
+  width: 130px;
+  flex: 0 0 130px;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.page-size {
+  width: 112px;
+}
+
+@media (max-width: 900px) {
+  .search-input {
+    width: 100%;
+  }
+
+  .filter-toolbar .select {
+    flex: 1;
+    width: auto;
+  }
+
+  .pager {
+    flex-wrap: wrap;
+  }
+}
+</style>

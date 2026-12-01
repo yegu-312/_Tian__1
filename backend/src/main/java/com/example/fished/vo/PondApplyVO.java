@@ -32,6 +32,8 @@ public class PondApplyVO {
 
     /* 塘口档案摘要，管理端审批时不用再点进去 */
     private String addressRegion;
+    private String addressCity;
+    private String addressCounty;
     private BigDecimal areaMu;
     private String species;
     private String cultureMode;
@@ -57,6 +59,8 @@ public class PondApplyVO {
         if (pond != null) {
             vo.setPondName(pond.getPondName());
             vo.setAddressRegion(pond.getAddressRegion());
+            vo.setAddressCity(pond.getAddressCity());
+            vo.setAddressCounty(pond.getAddressCounty());
             vo.setAreaMu(pond.getAreaMu());
             vo.setSpecies(pond.getSpecies());
             vo.setCultureMode(pond.getCultureMode());

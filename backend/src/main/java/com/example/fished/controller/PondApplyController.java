@@ -59,9 +59,12 @@ public class PondApplyController {
     public Result<com.example.fished.common.PageResult<PondApplyVO>> page(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String applyType,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String city,
+            @RequestParam(required = false) String county,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return Result.success(applyService.pageQuery(status, applyType, page, size));
+        return Result.success(applyService.pageQuery(status, applyType, keyword, city, county, page, size));
     }
 
     /** 管理端：待审数量 */

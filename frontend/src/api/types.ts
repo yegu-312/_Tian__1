@@ -281,6 +281,10 @@ export interface ElectricityCost {
 export interface Alert {
   id: number
   pondId: number
+  pondName: string | null
+  addressRegion: string | null
+  addressCity: string | null
+  addressCounty: string | null
   alertType: string
   alertTypeDesc: string
   level: string
@@ -363,6 +367,8 @@ export interface PondApply {
   reviewTime: string | null
   reviewNote: string | null
   addressRegion: string | null
+  addressCity: string | null
+  addressCounty: string | null
   areaMu: number | null
   species: string | null
   cultureMode: string | null
@@ -417,6 +423,9 @@ export interface AdminUser {
   role: UserRole
   enabled: number
   pondCount: number
+  city: string | null
+  county: string | null
+  region: string | null
 }
 
 export interface AdminSettings {
@@ -430,6 +439,9 @@ export interface AdminPond {
   ownerName: string | null
   species: string | null
   addressRegion: string | null
+  addressCity: string | null
+  addressCounty: string | null
+  addressDetail: string | null
   areaMu: number | null
   cultureMode: string | null
   status: string | null
