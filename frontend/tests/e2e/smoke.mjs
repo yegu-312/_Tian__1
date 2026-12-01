@@ -104,10 +104,10 @@ async function main() {
   await page.fill('#registerPassword', '123456')
   await page.fill('#registerConfirm', '123456')
   await page.click('.register-dialog button[type="submit"]')
-  await page.waitForURL(/#\/overview$/, { timeout: 15000 })
-  await page.waitForSelector('.stat', { timeout: 10000 })
-  record('注册成功后自动登录进入工作台', true, `${newUsername} → ${page.url()}`)
-  await page.click('.sidebar-foot button[title="退出登录"]')
+  await page.waitForURL(/#\/verify$/, { timeout: 15000 })
+  await page.waitForSelector('.verify-page', { timeout: 10000 })
+  record('注册成功后进入实名认证', true, `${newUsername} → ${page.url()}`)
+  await page.click('.verify-foot button.link')
   await page.waitForSelector('.login-card', { timeout: 10000 })
 
   // 6. 管理端入口登录管理员账号
@@ -184,7 +184,6 @@ async function main() {
     ['clock', '鱼塘时钟'],
     ['electricity', '电价管理'],
     ['ponds', '鱼塘管理'],
-    ['pond-profile', '塘口档案'],
     ['pond-apply', '建塘申请'],
     ['pond', '水体参数'],
     ['alerts', '告警中心'],
