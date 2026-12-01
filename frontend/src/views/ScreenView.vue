@@ -1,162 +1,269 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import dayjs from 'dayjs'
-import { alertApi, electricityApi, monitorApi, pondApi } from '@/api/farm'
-import type { Alert, ElectricityCost, Pond, PondRealtime } from '@/api/types'
+import { monitorApi, pondApi } from '@/api/farm'
+import { adminApi } from '@/api/admin'
+import type { Alert, Pond, PondApply, PondRealtime } from '@/api/types'
 import type { EChartsOption } from 'echarts'
-import { buildLevelPie } from '@/utils/charts'
-import { clockTime, doLevel, money, num } from '@/utils/format'
+import { clockTime, num } from '@/utils/format'
+import { aggregateRegions, belongsToRegion, type RegionItem, type RegionStat } from '@/utils/screenRegions'
+import { allRegionFeatures, jiangxiGeo, loadCityGeo, type GeoCollection } from '@/assets/geo'
+import TechPanel from '@/components/screen/TechPanel.vue'
+import ScreenMap from '@/components/screen/ScreenMap.vue'
 import EChart from '@/components/base/EChart.vue'
 import AppIcon from '@/components/base/AppIcon.vue'
-import PondMap, { type PondPin } from '@/components/charts/PondMap.vue'
 
 const router = useRouter()
 
 const ponds = ref<Pond[]>([])
 const compare = ref<PondRealtime[]>([])
 const alerts = ref<Alert[]>([])
-const cost = ref<ElectricityCost | null>(null)
+const applications = ref<PondApply[]>([])
 const now = ref(dayjs())
 const online = ref(false)
-const mapMode = ref<'city' | 'province'>('city')
+const mapLevel = ref<'province' | 'city'>('province')
+const selectedCityCode = ref<string | null>(null)
+const selectedCountyCode = ref<string | null>(null)
+const hover = ref<{ stat: RegionStat; x: number; y: number } | null>(null)
 
 let timer: number | null = null
 let clockTimer: number | null = null
 
-const palette = ['#2fd0bb', '#4b9cf5', '#e8b23a', '#e2665b', '#9b8cf0', '#62c37f']
+const pondById = computed(() => new Map(ponds.value.map((pond) => [pond.id, pond])))
+const pondAddress = (pondId: number) => pondById.value.get(pondId)?.addressRegion ?? null
+const shortTime = (value: string | null) => (value ? dayjs(value).format('MM-DD HH:mm') : '—')
 
-const pondClock = computed(() => (compare.value[0]?.realtime.pondTime ? clockTime(compare.value[0].realtime.pondTime) : '—'))
+const approvedPonds = computed(
+  () => ponds.value.filter((pond) => pond.lifecycle === 'active' || pond.lifecycle == null),
+)
+const pendingApplications = computed(() => applications.value.filter((a) => a.status === 'pending'))
+const pendingCreates = computed(() => pendingApplications.value.filter((a) => a.applyType === 'create'))
+const pendingDisposes = computed(() => pendingApplications.value.filter((a) => a.applyType === 'dispose'))
+const pendingAlerts = computed(() => alerts.value.filter((a) => a.status === 'pending'))
+const warningAlerts = computed(
+  () => pendingAlerts.value.filter((a) => a.level === 'warn' || a.level === 'urgent'),
+)
+
+const selectedCode = computed(() => selectedCountyCode.value ?? selectedCityCode.value)
+const selectedCityName = computed(
+  () => jiangxiGeo.features.find((f) => String(f.properties.adcode) === selectedCityCode.value)?.properties.name,
+)
+const selectedCountyName = computed(
+  () => allRegionFeatures.find((f) => String(f.properties.adcode) === selectedCountyCode.value)?.properties.name,
+)
+const scopeLabel = computed(() => selectedCountyName.value ?? selectedCityName.value ?? '江西省')
+const inScope = (address: string | null) =>
+  !selectedCode.value || belongsToRegion(address, selectedCode.value, allRegionFeatures)
+
+const scopedApprovedPonds = computed(() => approvedPonds.value.filter((pond) => inScope(pond.addressRegion)))
+const scopedPendingCreates = computed(() => pendingCreates.value.filter((a) => inScope(a.addressRegion)))
+const scopedPendingDisposes = computed(() => pendingDisposes.value.filter((a) => inScope(a.addressRegion)))
+const scopedAlerts = computed(() => alerts.value.filter((a) => inScope(pondAddress(a.pondId))))
+const scopedPendingAlerts = computed(() => scopedAlerts.value.filter((a) => a.status === 'pending'))
+const scopedWarningAlerts = computed(
+  () => scopedPendingAlerts.value.filter((a) => a.level === 'warn' || a.level === 'urgent'),
+)
+const scopedPondIds = computed(() => new Set(scopedApprovedPonds.value.map((pond) => pond.id)))
+const scopedCompare = computed(() => compare.value.filter((item) => scopedPondIds.value.has(item.pondId)))
+
+const regionItems = computed<RegionItem[]>(() => [
+  ...approvedPonds.value.map((pond) => ({ address: pond.addressRegion, approved: true })),
+  ...pendingCreates.value.map((a) => ({ address: a.addressRegion, pendingCreate: true })),
+  ...pendingDisposes.value.map((a) => ({ address: a.addressRegion, pendingDispose: true })),
+  ...warningAlerts.value.map((a) => ({ address: pondAddress(a.pondId), warning: true })),
+])
+
+const currentGeo = ref<GeoCollection>(jiangxiGeo)
+const currentMapName = ref('jiangxi')
+let geoRequest = 0
+
+watch(
+  [mapLevel, selectedCityCode],
+  async ([level, code]) => {
+    const request = ++geoRequest
+    if (level === 'city' && code) {
+      const geo = await loadCityGeo(code)
+      if (request !== geoRequest) return
+      currentGeo.value = geo
+      currentMapName.value = `city-${code}`
+      return
+    }
+    currentGeo.value = jiangxiGeo
+    currentMapName.value = 'jiangxi'
+  },
+  { immediate: true },
+)
+
+const mapStats = computed(() => aggregateRegions(currentGeo.value.features, regionItems.value, allRegionFeatures))
 
 const kpis = computed(() => {
-  const list = compare.value
-  const avgDo = list.length ? list.reduce((acc, p) => acc + p.realtime.currentDo, 0) / list.length : 0
-  const running = list.filter((p) => p.realtime.aeratorOn).length
-  return [
-    { label: '接入塘口', value: String(ponds.value.length), unit: '口' },
-    { label: '增氧机运行', value: String(running), unit: '台' },
-    { label: '平均溶氧', value: num(avgDo), unit: 'mg/L' },
-    { label: '今日电费', value: money(cost.value?.today.cost ?? 0), unit: '' },
-  ]
+  const list = scopedCompare.value
+  const avgDo = list.length ? list.reduce((acc, item) => acc + item.realtime.currentDo, 0) / list.length : 0
+  const running = list.filter((item) => item.realtime.aeratorOn).length
+  return {
+    approved: scopedApprovedPonds.value.length,
+    todo: scopedPendingCreates.value.length + scopedPendingDisposes.value.length,
+    warnings: scopedWarningAlerts.value.length,
+    running,
+    avgDo: num(avgDo),
+  }
 })
 
+const todoCards = computed(() => [
+  {
+    label: '鱼塘申请',
+    value: scopedPendingCreates.value.length,
+    unit: '条',
+    mark: '申',
+    tone: 'cyan',
+    route: '/admin/applies',
+  },
+  {
+    label: '异常处理',
+    value: scopedPendingAlerts.value.length,
+    unit: '条',
+    mark: '异',
+    tone: 'amber',
+    route: '/admin/alerts',
+  },
+  {
+    label: '撤销鱼塘',
+    value: scopedPendingDisposes.value.length,
+    unit: '条',
+    mark: '撤',
+    tone: 'red',
+    route: '/admin/applies',
+  },
+])
+
+const applyList = computed(() =>
+  [...scopedPendingCreates.value, ...scopedPendingDisposes.value]
+    .sort((a, b) => (a.applyTime < b.applyTime ? 1 : -1))
+    .slice(0, 5),
+)
+
+const alertList = computed(() =>
+  [...scopedPendingAlerts.value].sort((a, b) => (a.pondTime < b.pondTime ? 1 : -1)).slice(0, 5),
+)
+
+const ranking = computed(() => [...mapStats.value].sort((a, b) => b.approved - a.approved).slice(0, 5))
+const rankingMax = computed(() => Math.max(1, ...ranking.value.map((item) => item.approved)))
+
 const levelCounts = computed(() => {
-  const counts: Record<string, number> = { urgent: 0, warn: 0, info: 0 }
-  alerts.value.forEach((a) => {
-    counts[a.level] = (counts[a.level] ?? 0) + 1
+  const counts = { urgent: 0, warn: 0, info: 0 }
+  scopedAlerts.value.forEach((alert) => {
+    if (alert.level in counts) counts[alert.level as keyof typeof counts] += 1
   })
   return counts
 })
+const riskTotal = computed(() => levelCounts.value.urgent + levelCounts.value.warn + levelCounts.value.info || 1)
+const pondClock = computed(() => {
+  const first = scopedCompare.value[0]?.realtime.pondTime
+  return first ? clockTime(first) : '—'
+})
 
-const pieOption = computed(() => buildLevelPie(levelCounts.value, { borderColor: '#0b2329' }))
-
-const rankings = computed(() =>
-  [...compare.value]
-    .map((p) => ({
-      id: p.pondId,
-      name: p.pondName,
-      do: p.realtime.currentDo,
-      level: doLevel(p.realtime.currentDo, p.realtime.thresholds?.safetyFloor ?? 3),
-      aerator: p.realtime.aeratorOn,
-    }))
-    .sort((a, b) => b.do - a.do),
-)
-
-/** 地图标记：溶氧等级来自实时数据，档案字段来自塘口列表 */
-const pins = computed<PondPin[]>(() =>
-  rankings.value.map((item) => {
-    const pond = ponds.value.find((p) => p.id === item.id)
-    return {
-      id: item.id,
-      name: item.name,
-      do: item.do,
-      level: item.level,
-      aerator: item.aerator,
-      areaMu: pond?.areaMu ?? null,
-      species: pond?.species ?? null,
-      status: pond?.status ?? null,
-    }
-  }),
-)
-
-const multiOption = computed<EChartsOption>(() => ({
-  animationDuration: 300,
-  grid: { left: 48, right: 24, top: 36, bottom: 40 },
-  tooltip: {
-    trigger: 'axis' as const,
-    backgroundColor: 'rgba(10,34,40,0.92)',
-    borderColor: 'rgba(47,208,187,0.35)',
-    textStyle: { color: '#dff3f1', fontSize: 12 },
-  },
-  legend: {
-    top: 4,
-    right: 8,
-    itemWidth: 10,
-    itemHeight: 4,
-    textStyle: { color: 'rgba(223,243,241,0.66)', fontSize: 11 },
-  },
-  xAxis: {
-    type: 'category' as const,
-    boundaryGap: false,
-    axisLine: { lineStyle: { color: 'rgba(255,255,255,0.12)' } },
-    axisTick: { show: false },
-    axisLabel: { color: 'rgba(223,243,241,0.5)', fontSize: 11, hideOverlap: true },
-    data: (compare.value[0]?.realtime.history ?? []).map((p) => {
-      const base = compare.value[0]?.realtime
-      if (!base) return ''
-      return dayjs(base.pondTime)
-        .subtract(base.elapsedMinutes, 'minute')
-        .add(p.minuteOffset, 'minute')
-        .format('HH:mm')
-    }),
-  },
-  yAxis: {
-    type: 'value' as const,
-    name: 'mg/L',
-    scale: true,
-    nameTextStyle: { color: 'rgba(223,243,241,0.4)', fontSize: 11 },
-    axisLabel: { color: 'rgba(223,243,241,0.5)', fontSize: 11 },
-    splitLine: { lineStyle: { color: 'rgba(255,255,255,0.06)' } },
-  },
-  series: compare.value.map((item, index) => ({
-    name: item.pondName,
-    type: 'line' as const,
-    smooth: 0.25,
-    showSymbol: false,
-    lineStyle: { width: 1.8, color: palette[index % palette.length] },
-    itemStyle: { color: palette[index % palette.length] },
-    data: item.realtime.history.map((p) => p.doValue),
-  })),
-}))
+const trendOption = computed<EChartsOption>(() => {
+  const base = scopedCompare.value[0]?.realtime
+  const colors = ['#35d6ff', '#4d8dff', '#7ef0c8']
+  return {
+    animationDuration: 300,
+    grid: { left: 38, right: 12, top: 18, bottom: 22 },
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: 'rgba(6,24,44,0.94)',
+      borderColor: 'rgba(53,214,255,0.35)',
+      textStyle: { color: '#d6ecff', fontSize: 11 },
+    },
+    xAxis: {
+      type: 'category',
+      boundaryGap: false,
+      axisLine: { lineStyle: { color: 'rgba(120,180,230,0.22)' } },
+      axisTick: { show: false },
+      axisLabel: { color: 'rgba(160,200,235,0.55)', fontSize: 10, hideOverlap: true },
+      data: (base?.history ?? []).map((p) =>
+        dayjs(base?.pondTime)
+          .subtract(base?.elapsedMinutes ?? 0, 'minute')
+          .add(p.minuteOffset, 'minute')
+          .format('HH:mm'),
+      ),
+    },
+    yAxis: {
+      type: 'value',
+      scale: true,
+      axisLabel: { color: 'rgba(160,200,235,0.55)', fontSize: 10 },
+      splitLine: { lineStyle: { color: 'rgba(120,180,230,0.1)' } },
+    },
+    series: scopedCompare.value.slice(0, 3).map((item, index) => ({
+      name: item.pondName,
+      type: 'line',
+      smooth: 0.3,
+      showSymbol: false,
+      lineStyle: { width: 1.6, color: colors[index] },
+      itemStyle: { color: colors[index] },
+      areaStyle: {
+        color: {
+          type: 'linear',
+          x: 0,
+          y: 0,
+          x2: 0,
+          y2: 1,
+          colorStops: [
+            { offset: 0, color: 'rgba(53,214,255,0.26)' },
+            { offset: 1, color: 'rgba(53,214,255,0)' },
+          ],
+        },
+      },
+      data: item.realtime.history.map((p) => p.doValue),
+    })),
+  }
+})
 
 async function load() {
   try {
-    const [pondList, alertPage, costData] = await Promise.all([
+    const [pondList, alertPage, applyPage] = await Promise.all([
       pondApi.list(),
-      alertApi.list({ size: 20 }),
-      electricityApi.cost(),
+      adminApi.alerts({ page: 1, size: 200 }),
+      adminApi.applies({ page: 1, size: 200 }),
     ])
     ponds.value = pondList
     alerts.value = alertPage.records
-    cost.value = costData
-    if (pondList.length) {
-      compare.value = await monitorApi.compare(
-        pondList.map((p) => p.id),
-        { historyLimit: 120 },
-      )
-    }
+    applications.value = applyPage.records
+    compare.value = pondList.length
+      ? await monitorApi.compare(pondList.map((pond) => pond.id), { historyLimit: 120 })
+      : []
     online.value = true
   } catch {
     online.value = false
   }
 }
 
+function handleSelect(stat: RegionStat) {
+  if (mapLevel.value === 'province') {
+    selectedCityCode.value = stat.adcode
+    selectedCountyCode.value = null
+    mapLevel.value = 'city'
+    return
+  }
+  selectedCountyCode.value = selectedCountyCode.value === stat.adcode ? null : stat.adcode
+}
+
+function goProvince() {
+  mapLevel.value = 'province'
+  selectedCityCode.value = null
+  selectedCountyCode.value = null
+}
+
+function goCity() {
+  if (!selectedCityCode.value) return
+  mapLevel.value = 'city'
+  selectedCountyCode.value = null
+}
+
 onMounted(() => {
   load()
   timer = window.setInterval(load, 10000)
-  clockTimer = window.setInterval(() => {
-    now.value = dayjs()
-  }, 1000)
+  clockTimer = window.setInterval(() => (now.value = dayjs()), 1000)
 })
 
 onBeforeUnmount(() => {
@@ -167,462 +274,788 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="screen">
+    <div class="screen-bg" />
+    <i class="frame-corner tl" />
+    <i class="frame-corner tr" />
+    <i class="frame-corner bl" />
+    <i class="frame-corner br" />
+
     <header class="screen-head">
-      <div class="row" style="gap: 12px">
-        <div class="logo"><AppIcon name="waves" :size="18" /></div>
-        <div>
-          <div class="screen-title">AquaGuard · 鱼塘溶氧数据大屏</div>
-          <div class="screen-sub">江西省智慧水利 · 溶氧实时监测</div>
-        </div>
+      <nav class="head-tabs">
+        <span class="tab is-active">态势总览</span>
+        <span class="tab">事件处置</span>
+        <span class="tab">运行监测</span>
+      </nav>
+      <div class="head-title">
+        <span class="head-title-main">智慧鱼塘 · 江西省运营大屏</span>
+        <span class="head-title-sub">AQUAGUARD · JIANGXI SMART POND OPERATION CENTER</span>
       </div>
-      <div class="row" style="gap: 18px">
-        <span class="live-pill" :class="{ 'is-off': !online }">
-          <i class="dot" />{{ online ? '数据在线' : '连接中断' }}
-        </span>
-        <span class="screen-clock mono">{{ now.format('YYYY-MM-DD HH:mm:ss') }}</span>
-        <button class="ghost-btn" @click="router.back()"><AppIcon name="close" :size="14" /> 退出大屏</button>
+      <div class="head-meta">
+        <span class="live" :class="{ 'is-off': !online }"><i />{{ online ? '实时在线' : '连接中断' }}</span>
+        <span class="clock">{{ now.format('YYYY-MM-DD HH:mm:ss') }}</span>
+        <button class="ghost-btn" @click="router.push('/admin/overview')">
+          <AppIcon name="logout" :size="13" />返回后台
+        </button>
       </div>
     </header>
 
-    <div class="kpi-strip">
-      <div v-for="kpi in kpis" :key="kpi.label" class="kpi">
-        <div class="kpi-label">{{ kpi.label }}</div>
-        <div class="kpi-value">
-          {{ kpi.value }}<span v-if="kpi.unit" class="kpi-unit">{{ kpi.unit }}</span>
-        </div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">鱼塘时钟</div>
-        <div class="kpi-value mono" style="font-size: 22px">{{ pondClock }}</div>
-      </div>
-    </div>
-
     <main class="screen-body">
-      <section class="panel ranks">
-        <div class="panel-head">塘口溶氧排名</div>
-        <ul class="rank-list">
-          <li v-for="(item, index) in rankings" :key="item.id">
-            <span class="rank-index mono">{{ String(index + 1).padStart(2, '0') }}</span>
-            <div class="grow" style="min-width: 0">
-              <div class="rank-name truncate">{{ item.name }}</div>
-              <div class="rank-bar">
-                <i
-                  :style="{
-                    width: `${Math.min(100, (item.do / 12) * 100)}%`,
-                    background:
-                      item.level === 'bad' ? '#e2665b' : item.level === 'warn' ? '#e8b23a' : '#2fd0bb',
-                  }"
-                />
-              </div>
-            </div>
-            <span class="rank-do mono">{{ num(item.do) }}</span>
-            <AppIcon v-if="item.aerator" name="fan" :size="13" class="fan-on" />
-          </li>
-          <li v-if="!rankings.length" class="rank-empty">暂无塘口数据</li>
-        </ul>
-      </section>
-
-      <div class="center-stack">
-        <section class="panel map-panel">
-          <div class="panel-head">
-            塘口分布与实时状态
-            <div class="row" style="gap: 8px">
-              <span class="panel-tip">示意位置</span>
-              <div class="map-tabs">
-                <button :class="{ 'is-on': mapMode === 'city' }" @click="mapMode = 'city'">南昌</button>
-                <button :class="{ 'is-on': mapMode === 'province' }" @click="mapMode = 'province'">江西</button>
-              </div>
-            </div>
-          </div>
-          <div class="map-box">
-            <PondMap :pins="pins" :mode="mapMode" />
-          </div>
-        </section>
-
-        <section class="panel center">
-          <div class="panel-head">
-            全塘溶氧趋势
-            <span class="panel-tip">最近 2 小时 · 每 10 秒刷新</span>
-          </div>
-          <EChart :option="multiOption" height="100%" class="chart-fill" />
-          <div class="legend-row">
-            <span v-for="(item, index) in compare" :key="item.pondId">
-              <i :style="{ background: palette[index % palette.length] }" />{{ item.pondName }}
-            </span>
-          </div>
-        </section>
-      </div>
-
-      <section class="panel right">
-        <div class="panel-head">告警构成</div>
-        <EChart :option="pieOption" height="180px" />
-        <div class="alert-feed">
-          <div v-for="alert in alerts.slice(0, 6)" :key="alert.id" class="feed-item">
-            <span
-              class="feed-level"
-              :style="{
-                background:
-                  alert.level === 'urgent' ? 'rgba(226,102,91,0.18)' : 'rgba(232,178,58,0.18)',
-                color: alert.level === 'urgent' ? '#ff9a90' : '#f0c76a',
-              }"
+      <aside class="col">
+        <TechPanel title="待办总览" sub="TO-DO OVERVIEW" :badge="kpis.todo">
+          <div class="todo-row">
+            <button
+              v-for="card in todoCards"
+              :key="card.label"
+              class="todo-card"
+              :class="`tone-${card.tone}`"
+              @click="router.push(card.route)"
             >
-              {{ alert.levelDesc }}
-            </span>
-            <div class="grow" style="min-width: 0">
-              <div class="feed-text truncate">{{ alert.message }}</div>
-              <div class="feed-time mono">{{ clockTime(alert.pondTime) }}</div>
-            </div>
+              <span class="todo-mark">{{ card.mark }}</span>
+              <span class="todo-num">{{ card.value }}</span>
+              <span class="todo-label">{{ card.label }}<em>{{ card.unit }}</em></span>
+            </button>
           </div>
-          <div v-if="!alerts.length" class="rank-empty">暂无告警</div>
+        </TechPanel>
+
+        <TechPanel title="鱼塘申请" sub="APPLICATIONS" :badge="applyList.length" class="apply-panel">
+          <ul class="feed">
+            <li v-for="item in applyList" :key="item.id" class="feed-item">
+              <span class="dot" :class="item.applyType === 'create' ? 'is-cyan' : 'is-red'" />
+              <div class="feed-main">
+                <p class="feed-title">{{ item.pondName || `申请 #${item.id}` }}</p>
+                <p class="feed-sub">{{ item.applyTypeDesc }} · {{ item.ownerName || '—' }}</p>
+              </div>
+              <span class="feed-time">{{ shortTime(item.applyTime) }}</span>
+            </li>
+            <li v-if="!applyList.length" class="empty">
+              <AppIcon name="check" :size="22" />
+              <span>暂无待审申请</span>
+            </li>
+          </ul>
+        </TechPanel>
+
+        <TechPanel title="异常处置" sub="ALERTS" :badge="scopedPendingAlerts.length" class="grow">
+          <ul class="feed">
+            <li v-for="item in alertList" :key="item.id" class="feed-item">
+              <span class="dot" :class="item.level === 'urgent' ? 'is-red' : 'is-amber'" />
+              <div class="feed-main">
+                <p class="feed-title">{{ item.message }}</p>
+                <p class="feed-sub">{{ item.alertTypeDesc }} · {{ item.levelDesc }}</p>
+              </div>
+              <span class="feed-time">{{ shortTime(item.pondTime) }}</span>
+            </li>
+            <li v-if="!alertList.length" class="empty">
+              <AppIcon name="check" :size="22" />
+              <span>暂无待处理异常</span>
+            </li>
+          </ul>
+        </TechPanel>
+      </aside>
+
+      <section class="col center">
+        <div class="map-crumb">
+          <button class="crumb" :class="{ 'is-current': mapLevel === 'province' }" @click="goProvince">江西省</button>
+          <template v-if="selectedCityCode">
+            <span class="crumb-sep">/</span>
+            <button class="crumb" :class="{ 'is-current': !selectedCountyCode }" @click="goCity">
+              {{ selectedCityName }}
+            </button>
+          </template>
+          <template v-if="selectedCountyName">
+            <span class="crumb-sep">/</span>
+            <span class="crumb is-current">{{ selectedCountyName }}</span>
+          </template>
+          <span class="crumb-tip">{{ mapLevel === 'province' ? '点击地市下钻' : '点击区县查看明细' }}</span>
+        </div>
+
+        <div class="map-wrap">
+          <ScreenMap
+            :geo="currentGeo"
+            :map-name="currentMapName"
+            :stats="mapStats"
+            :selected-code="selectedCode"
+            @select="handleSelect"
+            @hover="hover = $event"
+          />
+
+          <div class="map-sheen" />
+          <div v-if="hover" class="map-tip" :style="{ left: `${hover.x + 18}px`, top: `${hover.y - 12}px` }">
+            <p class="tip-name">{{ hover.stat.name }}</p>
+            <p class="tip-row"><i class="k k-cyan" />已获批<b>{{ hover.stat.approved }}</b> 口</p>
+            <p class="tip-row"><i class="k k-amber" />待办事件<b>{{ hover.stat.pending }}</b> 条</p>
+            <p class="tip-row"><i class="k k-red" />预警事件<b>{{ hover.stat.warnings }}</b> 条</p>
+          </div>
+        </div>
+
+        <div class="map-foot">
+          <div class="foot-cell">
+            <span class="foot-label">已获批鱼塘</span>
+            <span class="foot-value">{{ kpis.approved }}<em>口</em></span>
+          </div>
+          <div class="foot-cell">
+            <span class="foot-label">待办事件</span>
+            <span class="foot-value is-amber">{{ kpis.todo }}<em>条</em></span>
+          </div>
+          <div class="foot-cell">
+            <span class="foot-label">预警事件</span>
+            <span class="foot-value is-red">{{ kpis.warnings }}<em>条</em></span>
+          </div>
+          <div class="foot-cell">
+            <span class="foot-label">增氧机运行</span>
+            <span class="foot-value is-green">{{ kpis.running }}<em>台</em></span>
+          </div>
+          <div class="foot-cell">
+            <span class="foot-label">平均溶氧</span>
+            <span class="foot-value">{{ kpis.avgDo }}<em>mg/L</em></span>
+          </div>
         </div>
       </section>
+
+      <aside class="col">
+        <TechPanel title="风险构成" sub="RISK MIX">
+          <div class="risk">
+            <div class="risk-bar">
+              <span class="seg is-red" :style="{ flex: levelCounts.urgent || 0.001 }" />
+              <span class="seg is-amber" :style="{ flex: levelCounts.warn || 0.001 }" />
+              <span class="seg is-cyan" :style="{ flex: levelCounts.info || 0.001 }" />
+            </div>
+            <div class="risk-legend">
+              <span><i class="k k-red" />紧急 {{ levelCounts.urgent }}</span>
+              <span><i class="k k-amber" />警告 {{ levelCounts.warn }}</span>
+              <span><i class="k k-cyan" />提示 {{ levelCounts.info }}</span>
+            </div>
+            <p class="risk-note">当前范围 {{ scopeLabel }} · 共 {{ riskTotal }} 条预警</p>
+          </div>
+        </TechPanel>
+
+        <TechPanel title="区域排行" sub="REGION RANKING" class="grow">
+          <ul class="rank">
+            <li v-for="(item, index) in ranking" :key="item.adcode" class="rank-item">
+              <span class="rank-no" :class="{ 'is-top': index === 0 }">{{ index + 1 }}</span>
+              <span class="rank-name">{{ item.name }}</span>
+              <span class="rank-bar"><i :style="{ width: `${(item.approved / rankingMax) * 100}%` }" /></span>
+              <span class="rank-val">{{ item.approved }}</span>
+            </li>
+            <li v-if="!ranking.length" class="empty">暂无数据</li>
+          </ul>
+        </TechPanel>
+
+        <TechPanel title="溶氧趋势" sub="DO TREND" class="grow">
+          <EChart :option="trendOption" height="100%" />
+        </TechPanel>
+      </aside>
     </main>
+
+    <footer class="screen-foot">
+      <span>数据每 10 秒刷新</span>
+      <span class="foot-sep">·</span>
+      <span>鱼塘时钟 {{ pondClock }}</span>
+      <span class="foot-right">AquaGuard v1.0 · 智慧水利江西省重点实验室</span>
+    </footer>
   </div>
 </template>
 
 <style scoped>
 .screen {
-  --sc-bg: #06181d;
-  --sc-panel: rgba(14, 42, 48, 0.72);
-  --sc-border: rgba(47, 208, 187, 0.18);
-  --sc-text: #dff3f1;
-  --sc-muted: rgba(223, 243, 241, 0.55);
-  min-height: 100vh;
-  background:
-    radial-gradient(1200px 600px at 20% -10%, rgba(20, 90, 96, 0.4), transparent 70%),
-    radial-gradient(900px 500px at 90% 0%, rgba(16, 68, 92, 0.45), transparent 65%),
-    var(--sc-bg);
-  color: var(--sc-text);
+  position: relative;
   display: flex;
   flex-direction: column;
-  padding: 18px 24px 22px;
-  gap: 14px;
+  height: 100vh;
+  padding: 0 16px 10px;
+  color: #d6ecff;
+  background: #030c1a;
+  overflow: hidden;
+  font-family: var(--font-sans);
+}
+
+.screen-bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(1200px 620px at 50% 12%, rgba(20, 92, 170, 0.42), transparent 62%),
+    radial-gradient(900px 520px at 50% 100%, rgba(9, 60, 110, 0.45), transparent 70%),
+    linear-gradient(180deg, #061527 0%, #030b16 55%, #02070f 100%);
+  pointer-events: none;
+}
+
+.screen-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(53, 214, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(53, 214, 255, 0.05) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(circle at 50% 45%, #000 35%, transparent 78%);
+}
+
+.frame-corner {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border: 2px solid rgba(64, 190, 255, 0.75);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.frame-corner.tl { top: 8px; left: 8px; border-right: 0; border-bottom: 0; }
+.frame-corner.tr { top: 8px; right: 8px; border-left: 0; border-bottom: 0; }
+.frame-corner.bl { bottom: 8px; left: 8px; border-right: 0; border-top: 0; }
+.frame-corner.br { bottom: 8px; right: 8px; border-left: 0; border-top: 0; }
+
+.map-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(58% 42% at 46% 26%, rgba(130, 230, 255, 0.22), transparent 68%),
+    linear-gradient(165deg, rgba(255, 255, 255, 0.07) 0%, transparent 38%),
+    linear-gradient(180deg, rgba(4, 16, 30, 0) 58%, rgba(3, 12, 24, 0.62) 100%);
+  mix-blend-mode: screen;
 }
 
 .screen-head {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: 76px;
+  flex: none;
+}
+
+.head-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.tab {
+  padding: 5px 14px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: rgba(160, 200, 235, 0.6);
+  border: 1px solid rgba(64, 158, 255, 0.18);
+  background: rgba(10, 38, 70, 0.5);
+}
+
+.tab.is-active {
+  color: #06182c;
+  background: linear-gradient(180deg, #8ce6ff, #2fa8ee);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.head-title {
+  text-align: center;
+}
+
+.head-title-main {
+  display: block;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #eaf7ff;
+  text-shadow: 0 0 22px rgba(53, 168, 255, 0.75);
+}
+
+.head-title-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  letter-spacing: 0.3em;
+  color: rgba(122, 176, 220, 0.65);
+}
+
+.head-meta {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--sc-border);
+  justify-content: flex-end;
+  gap: 14px;
+  font-size: 12px;
+  color: rgba(170, 208, 240, 0.8);
 }
 
-.logo {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: rgba(47, 208, 187, 0.14);
-  color: #2fd0bb;
-}
-
-.screen-title {
-  font-size: 17px;
-  font-weight: 500;
-  letter-spacing: 0.6px;
-}
-
-.screen-sub {
-  font-size: 11px;
-  color: var(--sc-muted);
-  letter-spacing: 0.8px;
-}
-
-.screen-clock {
-  font-size: 15px;
-  letter-spacing: 0.6px;
-  color: rgba(223, 243, 241, 0.86);
-}
-
-.live-pill {
+.live {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
-  color: #58e0c6;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: rgba(47, 208, 187, 0.12);
+  padding: 4px 10px;
+  border: 1px solid rgba(55, 224, 176, 0.35);
+  color: #7ef0c8;
+  background: rgba(12, 60, 52, 0.35);
 }
 
-.live-pill.is-off {
+.live i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #37e0b0;
+  box-shadow: 0 0 8px #37e0b0;
+}
+
+.live.is-off {
   color: #ff9a90;
-  background: rgba(226, 102, 91, 0.14);
+  border-color: rgba(255, 107, 107, 0.4);
+  background: rgba(70, 20, 24, 0.35);
+}
+
+.live.is-off i {
+  background: #ff6b6b;
+  box-shadow: 0 0 8px #ff6b6b;
+}
+
+.clock {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
 }
 
 .ghost-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 8px;
-  border: 1px solid var(--sc-border);
-  background: transparent;
-  color: var(--sc-muted);
+  gap: 5px;
+  padding: 5px 12px;
   font-size: 12px;
+  color: rgba(170, 210, 245, 0.85);
+  background: rgba(12, 44, 80, 0.6);
+  border: 1px solid rgba(64, 158, 255, 0.3);
   cursor: pointer;
 }
 
 .ghost-btn:hover {
-  color: var(--sc-text);
-  border-color: rgba(47, 208, 187, 0.4);
-}
-
-.kpi-strip {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.kpi {
-  background: var(--sc-panel);
-  border: 1px solid var(--sc-border);
-  border-radius: 12px;
-  padding: 12px 16px;
-}
-
-.kpi-label {
-  font-size: 11.5px;
-  color: var(--sc-muted);
-  letter-spacing: 0.5px;
-}
-
-.kpi-value {
-  margin-top: 4px;
-  font-family: var(--font-mono);
-  font-size: 26px;
-  font-weight: 500;
-  letter-spacing: -0.5px;
-  color: #eafaf8;
-}
-
-.kpi-unit {
-  font-size: 12px;
-  font-family: var(--font-sans);
-  color: var(--sc-muted);
-  margin-left: 6px;
+  color: #fff;
+  border-color: rgba(53, 214, 255, 0.7);
 }
 
 .screen-body {
+  position: relative;
+  z-index: 1;
   flex: 1;
-  display: grid;
-  grid-template-columns: 320px minmax(0, 1fr) 340px;
-  gap: 12px;
   min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(300px, 23%) 1fr minmax(300px, 23%);
+  gap: 14px;
 }
 
-.center-stack {
+.col {
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-height: 0;
 }
 
-.map-panel {
-  flex: 1.4;
-  min-height: 0;
+.grow {
+  flex: 1;
 }
 
-.map-box {
-  flex: 1;
-  min-height: 0;
+.apply-panel {
+  flex: none;
+  height: 236px;
 }
 
 .center {
-  flex: 1;
-  min-height: 0;
+  gap: 8px;
 }
 
-.map-tabs {
-  display: inline-flex;
-  padding: 2px;
-  gap: 2px;
-  border-radius: 7px;
-  background: rgba(255, 255, 255, 0.06);
+.map-crumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding-left: 4px;
+  font-size: 12px;
 }
 
-.map-tabs button {
-  border: none;
+.crumb {
+  padding: 2px 8px;
+  color: rgba(170, 210, 245, 0.75);
   background: transparent;
-  color: var(--sc-muted);
-  font-size: 11px;
-  padding: 2px 9px;
-  border-radius: 5px;
+  border: 1px solid transparent;
   cursor: pointer;
+  font-size: 12px;
 }
 
-.map-tabs button.is-on {
-  background: rgba(47, 208, 187, 0.18);
-  color: #7ce8d6;
+.crumb.is-current {
+  color: #8ff0ff;
+  border-color: rgba(53, 214, 255, 0.45);
+  background: rgba(12, 60, 100, 0.45);
 }
 
-.panel {
-  background: var(--sc-panel);
-  border: 1px solid var(--sc-border);
-  border-radius: 14px;
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+.crumb-sep {
+  color: rgba(120, 170, 210, 0.45);
 }
 
-.panel-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 13px;
-  font-weight: 500;
-  color: rgba(223, 243, 241, 0.92);
-  letter-spacing: 0.4px;
-  margin-bottom: 10px;
+.crumb-tip {
+  margin-left: auto;
+  color: rgba(140, 185, 225, 0.5);
 }
 
-.panel-tip {
-  font-size: 11px;
-  color: var(--sc-muted);
-  font-weight: 400;
-}
-
-.center :deep(.echart-host) {
+.map-wrap {
+  position: relative;
   flex: 1;
-}
-
-.chart-fill {
   min-height: 0;
 }
 
-.legend-row {
+.map-tip {
+  position: fixed;
+  z-index: 30;
+  min-width: 168px;
+  padding: 10px 12px;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(10, 42, 74, 0.96), rgba(5, 22, 40, 0.96));
+  border: 1px solid rgba(53, 214, 255, 0.45);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), inset 0 0 24px rgba(24, 120, 200, 0.25);
+  transform: translateY(-50%);
+}
+
+.map-tip::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  background: linear-gradient(180deg, #35d6ff, transparent);
+}
+
+.tip-name {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #eaf7ff;
+  letter-spacing: 0.04em;
+}
+
+.tip-row {
+  margin: 0;
   display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-  font-size: 11.5px;
-  color: var(--sc-muted);
-  padding-top: 8px;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: rgba(178, 212, 240, 0.85);
+  line-height: 20px;
 }
 
-.legend-row i {
+.tip-row b {
+  margin-left: auto;
+  padding-left: 14px;
+  font-size: 14px;
+  color: #8ff0ff;
+  font-variant-numeric: tabular-nums;
+}
+
+.k {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
   display: inline-block;
-  width: 12px;
-  height: 3px;
-  border-radius: 2px;
-  margin-right: 6px;
-  vertical-align: middle;
 }
 
-.rank-list {
+.k-cyan { background: #35d6ff; }
+.k-amber { background: #ffb64d; }
+.k-red { background: #ff6b6b; }
+
+.map-foot {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 1px;
+  height: 68px;
+  flex: none;
+  background: linear-gradient(90deg, transparent, rgba(64, 158, 255, 0.25), transparent);
+  border-top: 1px solid rgba(64, 158, 255, 0.2);
+  border-bottom: 1px solid rgba(64, 158, 255, 0.12);
+}
+
+.foot-cell {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  overflow-y: auto;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  background: rgba(6, 26, 48, 0.6);
 }
 
-.rank-list li {
+.foot-label {
+  font-size: 11px;
+  color: rgba(140, 185, 225, 0.65);
+  letter-spacing: 0.04em;
+}
+
+.foot-value {
+  font-size: 22px;
+  font-weight: 700;
+  color: #eaf7ff;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 14px rgba(53, 214, 255, 0.4);
+}
+
+.foot-value em {
+  margin-left: 3px;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 400;
+  color: rgba(150, 195, 230, 0.7);
+}
+
+.foot-value.is-amber { color: #ffc36b; text-shadow: 0 0 14px rgba(255, 179, 71, 0.35); }
+.foot-value.is-red { color: #ff9188; text-shadow: 0 0 14px rgba(255, 107, 107, 0.35); }
+.foot-value.is-green { color: #7ef0c8; text-shadow: 0 0 14px rgba(55, 224, 176, 0.35); }
+
+.todo-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.todo-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 10px 8px;
+  text-align: left;
+  background: rgba(9, 36, 64, 0.7);
+  border: 1px solid rgba(64, 158, 255, 0.2);
+  cursor: pointer;
+  transition: border-color 0.18s, transform 0.18s;
+}
+
+.todo-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(53, 214, 255, 0.6);
+}
+
+.todo-mark {
+  position: absolute;
+  right: 8px;
+  top: 6px;
+  font-size: 11px;
+  color: rgba(120, 170, 210, 0.35);
+}
+
+.todo-num {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.todo-label {
+  font-size: 11px;
+  color: rgba(160, 200, 235, 0.7);
+}
+
+.todo-label em {
+  margin-left: 2px;
+  font-style: normal;
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.tone-cyan .todo-num { color: #8ff0ff; text-shadow: 0 0 16px rgba(53, 214, 255, 0.45); }
+.tone-amber .todo-num { color: #ffc36b; text-shadow: 0 0 16px rgba(255, 179, 71, 0.4); }
+.tone-red .todo-num { color: #ff9188; text-shadow: 0 0 16px rgba(255, 107, 107, 0.4); }
+
+.feed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.feed-item {
   display: flex;
   align-items: center;
   gap: 10px;
+  padding: 8px 6px;
+  border-bottom: 1px dashed rgba(64, 158, 255, 0.14);
 }
 
-.rank-index {
+.feed-item:last-child {
+  border-bottom: 0;
+}
+
+.feed-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.feed-title {
+  margin: 0;
+  font-size: 13px;
+  color: #dcefff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.feed-sub {
+  margin: 2px 0 0;
   font-size: 11px;
-  color: rgba(47, 208, 187, 0.7);
+  color: rgba(140, 185, 225, 0.6);
+}
+
+.feed-time {
+  flex: none;
+  font-size: 11px;
+  color: rgba(140, 185, 225, 0.55);
+  font-variant-numeric: tabular-nums;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.dot.is-cyan { background: #35d6ff; box-shadow: 0 0 8px #35d6ff; }
+.dot.is-amber { background: #ffb64d; box-shadow: 0 0 8px #ffb64d; }
+.dot.is-red { background: #ff6b6b; box-shadow: 0 0 8px #ff6b6b; }
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 0;
+  text-align: center;
+  font-size: 12px;
+  color: rgba(140, 185, 225, 0.5);
+  list-style: none;
+}
+
+.empty :deep(svg) {
+  opacity: 0.45;
+}
+
+.risk {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.risk-bar {
+  display: flex;
+  height: 10px;
+  gap: 2px;
+  background: rgba(10, 40, 70, 0.7);
+  overflow: hidden;
+}
+
+.seg {
+  display: block;
+  height: 100%;
+}
+
+.seg.is-red { background: linear-gradient(90deg, #ff6b6b, #ff9188); }
+.seg.is-amber { background: linear-gradient(90deg, #ffb64d, #ffd08a); }
+.seg.is-cyan { background: linear-gradient(90deg, #35a8ee, #8ff0ff); }
+
+.risk-legend {
+  display: flex;
+  gap: 14px;
+  font-size: 11px;
+  color: rgba(170, 208, 240, 0.8);
+}
+
+.risk-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.risk-note {
+  margin: 0;
+  font-size: 11px;
+  color: rgba(140, 185, 225, 0.55);
+}
+
+.rank {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rank-item {
+  display: grid;
+  grid-template-columns: 18px 62px 1fr 30px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.rank-no {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  font-size: 10px;
+  color: rgba(160, 200, 235, 0.7);
+  border: 1px solid rgba(64, 158, 255, 0.3);
+}
+
+.rank-no.is-top {
+  color: #06182c;
+  background: linear-gradient(180deg, #8ff0ff, #35b6ff);
+  border-color: transparent;
+  font-weight: 700;
 }
 
 .rank-name {
-  font-size: 12.5px;
-  color: rgba(223, 243, 241, 0.88);
+  color: rgba(210, 235, 255, 0.9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .rank-bar {
-  margin-top: 5px;
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
-  overflow: hidden;
+  display: block;
+  height: 5px;
+  background: rgba(10, 40, 70, 0.85);
 }
 
 .rank-bar i {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(53, 168, 238, 0.5), #8ff0ff);
+  box-shadow: 0 0 8px rgba(53, 214, 255, 0.5);
 }
 
-.rank-do {
-  font-size: 14px;
-  color: #eafaf8;
-  width: 42px;
+.rank-val {
   text-align: right;
+  color: #8ff0ff;
+  font-variant-numeric: tabular-nums;
 }
 
-.fan-on {
-  color: #2fd0bb;
-  animation: spin 3s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.rank-empty {
-  font-size: 12px;
-  color: var(--sc-muted);
-  padding: 12px 0;
-}
-
-.alert-feed {
-  margin-top: 12px;
+.screen-foot {
+  position: relative;
+  z-index: 2;
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  overflow-y: auto;
-}
-
-.feed-item {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-}
-
-.feed-level {
-  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+  padding: 0 4px;
   font-size: 11px;
-  padding: 2px 8px;
-  border-radius: 6px;
+  color: rgba(120, 165, 205, 0.55);
+  flex: none;
 }
 
-.feed-text {
-  font-size: 12px;
-  color: rgba(223, 243, 241, 0.84);
+.foot-sep {
+  opacity: 0.5;
 }
 
-.feed-time {
-  font-size: 10.5px;
-  color: var(--sc-muted);
+.foot-right {
+  margin-left: auto;
 }
 
-@media (max-width: 1280px) {
-  .screen-body {
-    grid-template-columns: 260px minmax(0, 1fr);
-  }
-  .right {
-    display: none;
-  }
-}
-
-@media (max-width: 900px) {
-  .kpi-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .screen-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .ranks {
-    display: none;
-  }
+@media (max-width: 1500px) {
+  .head-title-main { font-size: 22px; }
+  .foot-value { font-size: 19px; }
 }
 </style>

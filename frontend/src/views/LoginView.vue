@@ -114,7 +114,9 @@ async function submitRegister() {
 
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
     const fallback = auth.isAdmin ? '/admin/overview' : '/overview'
-    const allowed = auth.isAdmin ? redirect.startsWith('/admin') : !redirect.startsWith('/admin')
+    const allowed = auth.isAdmin
+      ? redirect.startsWith('/admin') || redirect === '/screen'
+      : !redirect.startsWith('/admin') && redirect !== '/screen'
     await router.replace(redirect && allowed ? redirect : fallback)
   } catch (e) {
     registerMessage.value = e instanceof ApiError
@@ -158,7 +160,9 @@ async function submitLogin() {
 
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
     const fallback = auth.isAdmin ? '/admin/overview' : '/overview'
-    const allowed = auth.isAdmin ? redirect.startsWith('/admin') : !redirect.startsWith('/admin')
+    const allowed = auth.isAdmin
+      ? redirect.startsWith('/admin') || redirect === '/screen'
+      : !redirect.startsWith('/admin') && redirect !== '/screen'
     await router.replace(redirect && allowed ? redirect : fallback)
   } catch (e) {
     errorMessage.value = e instanceof ApiError

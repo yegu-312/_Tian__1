@@ -160,7 +160,7 @@ const routes: RouteRecordRaw[] = [
     path: '/screen',
     name: 'screen',
     component: () => import('@/views/ScreenView.vue'),
-    meta: { requiresAuth: true, title: '数据大屏' },
+    meta: { requiresAuth: true, roles: ['admin'], title: '数据大屏' },
   },
   { path: '/:pathMatch(.*)*', redirect: '/overview' },
 ]
