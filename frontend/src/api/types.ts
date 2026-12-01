@@ -27,6 +27,8 @@ export interface LoginUser {
   username: string
   displayName: string
   role: UserRole
+  /** 是否已完成实名认证（管理员恒为 true） */
+  verified?: boolean
 }
 
 export interface RegisterPayload {
@@ -266,6 +268,8 @@ export interface ElectricityCost {
   pondId: number
   pondName: string
   powerKw: number
+  /** 当前增氧档位（1-4） */
+  gear?: number
   pondTime: string
   aeratorOn: boolean
   currentPeriodType: string
@@ -451,10 +455,9 @@ export interface AdminPond {
 /* ------------------------------------------------------------------ AI */
 export interface AgentStatus {
   enabled: boolean
+  configured: boolean
   provider: string
   model: string
-  ready: boolean
-  message?: string
 }
 
 export interface AgentChatMessage {
@@ -467,4 +470,20 @@ export interface AgentPendingAction {
   tool: string
   summary: string
   arguments: Record<string, unknown>
+}
+
+
+/* ------------------------------------------------------------------ 实名 */
+/** 个人信息（身份证/手机号已脱敏） */
+export interface UserProfile {
+  id: number
+  username: string
+  displayName: string
+  role: string
+  realName: string | null
+  idCardMasked: string | null
+  phoneMasked: string | null
+  verifiedAt: string | null
+  verified: boolean
+  demo: boolean
 }

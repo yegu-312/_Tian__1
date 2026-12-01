@@ -156,11 +156,57 @@ ul {
 }
 
 .nav-group-title {
-  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 4px 10px;
+  margin-bottom: 2px;
+  border: none;
+  background: none;
+  cursor: pointer;
   font-size: 11px;
   letter-spacing: 1px;
   color: var(--muted);
-  margin-bottom: 4px;
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  transition: color 0.15s, background 0.15s;
+}
+
+.nav-group-title:hover {
+  color: var(--ink-2);
+  background: var(--surface-3);
+}
+
+.nav-caret {
+  flex: 0 0 12px;
+  opacity: 0;
+  transition: transform 0.18s ease, opacity 0.15s;
+  transform: rotate(0deg);
+}
+
+.nav-group-title:hover .nav-caret,
+.nav-group.is-collapsed .nav-caret {
+  opacity: 0.75;
+}
+
+.nav-group.is-collapsed .nav-caret {
+  transform: rotate(-90deg);
+}
+
+.nav-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+  max-height: 420px;
+  opacity: 1;
+  transition: max-height 0.22s ease, opacity 0.16s ease;
+}
+
+.nav-group.is-collapsed .nav-items {
+  max-height: 0;
+  opacity: 0;
 }
 
 .nav-link {
@@ -196,7 +242,39 @@ ul {
   padding-top: 12px;
   display: flex;
   align-items: center;
+  gap: 6px;
+}
+
+.user-card {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
   gap: 10px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: background 0.15s;
+}
+
+.user-card:hover {
+  background: var(--surface-3);
+}
+
+.user-card-arrow {
+  flex: 0 0 13px;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.15s, transform 0.15s;
+  transform: rotate(90deg);
+}
+
+.user-card:hover .user-card-arrow {
+  opacity: 1;
 }
 
 .avatar {

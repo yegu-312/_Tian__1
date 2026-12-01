@@ -6,7 +6,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import java.time.LocalDateTime;
 
 /**
- * 历史记录查询参数。时间均为鱼塘仿真时间（pond_time）。
+ * 历史记录查询参数。时间均为鱼塘时间（pond_time）。
  * pondId 为空时使用第一个鱼塘；from/to 为空时默认最近 24 小时。
  */
 @Data

@@ -9,6 +9,12 @@ const routes: RouteRecordRaw[] = [
     meta: { public: true, title: '登录' },
   },
   {
+    path: '/verify',
+    name: 'verify',
+    component: () => import('@/views/VerifyView.vue'),
+    meta: { requiresAuth: true, title: '实名认证' },
+  },
+  {
     path: '/',
     component: () => import('@/layouts/AppShell.vue'),
     meta: { requiresAuth: true },
@@ -30,43 +36,37 @@ const routes: RouteRecordRaw[] = [
         path: 'metric-do',
         name: 'metric',
         component: () => import('@/views/app/MetricView.vue'),
-        meta: { title: '指标分析', sub: '单指标走势、分布与逐段明细' },
+        meta: { needsPond: true, title: '指标分析', sub: '单指标走势、分布与逐段明细' },
       },
       {
         path: 'history',
         name: 'history',
         component: () => import('@/views/app/HistoryView.vue'),
-        meta: { title: '历史记录', sub: '按鱼塘时间回看溶氧、水温与增氧机状态' },
+        meta: { needsPond: true, title: '历史记录', sub: '按鱼塘时间回看溶氧、水温与增氧机状态' },
       },
       {
         path: 'aerator',
         name: 'aerator',
         component: () => import('@/views/app/AeratorView.vue'),
-        meta: { title: '增氧策略', sub: '自动阈值控制与手动增氧开关' },
+        meta: { needsPond: true, title: '增氧策略', sub: '自动阈值控制与手动增氧开关' },
       },
       {
         path: 'clock',
         name: 'clock',
         component: () => import('@/views/app/ClockView.vue'),
-        meta: { title: '鱼塘时钟', sub: '暂停、继续、倍速与时间跳转' },
+        meta: { needsPond: true, title: '鱼塘时钟', sub: '实时采集状态与增氧档位' },
       },
       {
         path: 'electricity',
         name: 'electricity',
         component: () => import('@/views/app/ElectricityView.vue'),
-        meta: { title: '电价管理', sub: '峰平谷时段必须完整覆盖 0 - 24 点' },
+        meta: { needsPond: true, title: '电价管理', sub: '峰平谷时段必须完整覆盖 0 - 24 点' },
       },
       {
         path: 'ponds',
         name: 'ponds',
         component: () => import('@/views/app/PondsView.vue'),
         meta: { title: '鱼塘管理', sub: '新增鱼塘并在多塘之间切换、对比' },
-      },
-      {
-        path: 'pond-profile',
-        name: 'pond-profile',
-        component: () => import('@/views/app/PondProfileView.vue'),
-        meta: { title: '塘口档案', sub: '记录这口塘的位置、面积与养殖情况' },
       },
       {
         path: 'pond-apply',
@@ -78,7 +78,7 @@ const routes: RouteRecordRaw[] = [
         path: 'pond',
         name: 'pond',
         component: () => import('@/views/app/PondView.vue'),
-        meta: { title: '水体参数', sub: '水体模型的产氧、耗氧与温度参数' },
+        meta: { needsPond: true, title: '水体参数', sub: '水体模型的产氧、耗氧与温度参数' },
       },
       {
         path: 'alerts',
@@ -188,6 +188,11 @@ router.beforeEach(async (to) => {
 
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
     return { path: '/login', query: { redirect: to.fullPath } }
+  }
+
+  // 未实名：除认证页外一律拦回，管理员不参与
+  if (auth.isAuthenticated && !auth.isAdmin && auth.user?.verified === false && to.path !== '/verify') {
+    return '/verify'
   }
 
   const roles = to.meta.roles as string[] | undefined

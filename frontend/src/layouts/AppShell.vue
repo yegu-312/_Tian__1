@@ -9,6 +9,9 @@ import { useRealtimeStore } from '@/stores/realtime'
 import { useUiStore } from '@/stores/ui'
 import { clockTime } from '@/utils/format'
 import AppIcon from '@/components/base/AppIcon.vue'
+import NoPondState from '@/components/base/NoPondState.vue'
+import ProfileDrawer from '@/components/base/ProfileDrawer.vue'
+import AgentFab from '@/components/base/AgentFab.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -17,7 +20,7 @@ const pondStore = usePondStore()
 const realtime = useRealtimeStore()
 const ui = useUiStore()
 
-const { ponds, activeId, activePond } = storeToRefs(pondStore)
+const { ponds, activeId, activePond, hasActivePonds } = storeToRefs(pondStore)
 const { data: live, online } = storeToRefs(realtime)
 
 const isAdminArea = computed(() => route.path.startsWith('/admin'))
@@ -31,6 +34,35 @@ const roleLabel = computed(() => (auth.isAdmin ? '平台管理员' : '养殖户'
 const pondClock = computed(() => (live.value ? clockTime(live.value.pondTime) : '—'))
 const notice = computed(() => ui.notices[0] ?? null)
 const noticeClosed = ref(false)
+const profileOpen = ref(false)
+
+/** 依赖"当前塘口"的页面；没有可用塘口时统一显示空状态 */
+const needsPond = computed(() => route.meta.needsPond === true)
+
+/* 侧栏分组折叠：点标题收起/展开，状态记在 localStorage */
+const GROUP_KEY = 'aquaguard.nav.collapsed'
+const collapsedGroups = ref<string[]>(readCollapsedGroups())
+function readCollapsedGroups(): string[] {
+  try {
+    const raw = localStorage.getItem(GROUP_KEY)
+    return raw ? (JSON.parse(raw) as string[]) : []
+  } catch {
+    return []
+  }
+}
+function isCollapsed(title: string) {
+  return collapsedGroups.value.includes(title)
+}
+function toggleGroup(title: string) {
+  collapsedGroups.value = isCollapsed(title)
+    ? collapsedGroups.value.filter((item) => item !== title)
+    : [...collapsedGroups.value, title]
+  try {
+    localStorage.setItem(GROUP_KEY, JSON.stringify(collapsedGroups.value))
+  } catch {
+    /* 隐私模式忽略 */
+  }
+}
 
 function activate(path: string) {
   router.push(path)
@@ -92,31 +124,52 @@ watch(
       </div>
 
       <nav class="nav">
-        <div v-for="group in menu" :key="group.title" class="nav-group">
-          <div class="nav-group-title">{{ group.title }}</div>
-          <a
-            v-for="item in group.items"
-            :key="item.path"
-            class="nav-link"
-            :class="{ 'is-active': route.path === item.path }"
-            @click="activate(item.path)"
+        <div
+          v-for="group in menu"
+          :key="group.title"
+          class="nav-group"
+          :class="{ 'is-collapsed': isCollapsed(group.title) }"
+        >
+          <button
+            type="button"
+            class="nav-group-title"
+            :aria-expanded="!isCollapsed(group.title)"
+            @click="toggleGroup(group.title)"
           >
-            <AppIcon :name="item.icon" />
-            <span>{{ item.label }}</span>
-          </a>
+            <span>{{ group.title }}</span>
+            <AppIcon class="nav-caret" name="chevron" :size="12" />
+          </button>
+          <div class="nav-items">
+            <a
+              v-for="item in group.items"
+              :key="item.path"
+              class="nav-link"
+              :class="{ 'is-active': route.path === item.path }"
+              @click="activate(item.path)"
+            >
+              <AppIcon :name="item.icon" />
+              <span>{{ item.label }}</span>
+            </a>
+          </div>
         </div>
       </nav>
 
       <div class="sidebar-foot">
-        <div class="avatar">{{ initial }}</div>
-        <div class="grow" style="min-width: 0">
-          <div class="truncate strong" style="font-size: 13px">{{ auth.displayName }}</div>
-          <div class="small muted">{{ roleLabel }}</div>
-        </div>
+        <button class="user-card" type="button" title="查看个人信息" @click="profileOpen = true">
+          <div class="avatar">{{ initial }}</div>
+          <div class="grow" style="min-width: 0">
+            <div class="truncate strong" style="font-size: 13px">{{ auth.displayName }}</div>
+            <div class="small muted">{{ roleLabel }}</div>
+          </div>
+          <AppIcon name="chevron" class="user-card-arrow" :size="13" />
+        </button>
         <button class="btn btn-ghost btn-sm" title="退出登录" @click="handleLogout">
           <AppIcon name="logout" />
         </button>
       </div>
+
+      <ProfileDrawer v-model="profileOpen" />
+      <AgentFab v-if="!auth.isAdmin" />
     </aside>
 
     <div v-if="ui.sidebarOpen" class="sidebar-mask" @click="ui.toggleSidebar(false)" />
@@ -180,7 +233,8 @@ watch(
           </div>
         </div>
 
-        <router-view v-slot="{ Component }">
+        <NoPondState v-if="needsPond && !hasActivePonds" />
+        <router-view v-else v-slot="{ Component }">
           <component :is="Component" :key="activePond?.id ?? 'none'" />
         </router-view>
       </main>

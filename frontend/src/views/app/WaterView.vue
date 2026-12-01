@@ -2,14 +2,18 @@
 import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRealtimeStore } from '@/stores/realtime'
+import { usePondStore } from '@/stores/pond'
 import { buildTrendOption, toHistoryPoints } from '@/utils/charts'
 import { chartColors } from '@/plugins/echarts'
 import { clockTime, doLevel, doTone, num } from '@/utils/format'
 import EChart from '@/components/base/EChart.vue'
 import AppIcon from '@/components/base/AppIcon.vue'
+import NoPondState from '@/components/base/NoPondState.vue'
 
 const realtime = useRealtimeStore()
+const pondStore = usePondStore()
 const { data: live } = storeToRefs(realtime)
+const { hasActivePonds } = storeToRefs(pondStore)
 
 const points = computed(() => (live.value ? toHistoryPoints(live.value) : []))
 
@@ -82,9 +86,11 @@ function option(metric: (typeof metrics.value)[number]) {
 </script>
 
 <template>
-  <div v-if="!live" class="card"><div class="empty">等待实时数据…</div></div>
+  <div v-if="!hasActivePonds" class="page"><NoPondState /></div>
 
-  <div v-else>
+  <div v-else-if="!live" class="card"><div class="empty">等待实时数据…</div></div>
+
+  <div v-else class="fill-h">
     <div class="row between wrap" style="margin-bottom: 14px">
       <div class="row small muted">
         <AppIcon name="clock" :size="13" />

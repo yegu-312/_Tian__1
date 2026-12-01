@@ -9,11 +9,14 @@ import java.util.List;
 /** 塘口审批：建塘申请、弃置申请、管理端审批 */
 public interface PondApplyService {
 
-    /** 养殖户提交建塘申请，返回新建的塘口 ID（此时为草稿，不跑仿真） */
+    /** 养殖户提交建塘申请，返回新建的塘口 ID（此时为草稿，不跑采集） */
     Long applyCreate(PondApplyDTO dto, String operator);
 
     /** 养殖户提交弃置申请 */
     Long applyDispose(Long pondId, String reason, String operator);
+
+    /** 提交删除申请（需管理员审批后真正删除） */
+    Long applyDelete(Long pondId, String reason, String operator);
 
     /** 某口塘最近一次申请，用于用户端显示驳回原因 */
     PondApplyVO latestOf(Long pondId);

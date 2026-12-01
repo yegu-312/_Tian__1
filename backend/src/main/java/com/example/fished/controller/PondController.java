@@ -40,6 +40,9 @@ public class PondController {
         List<PondVO> ponds = pondManager.listPonds().stream()
                 .filter(vo -> UserContext.isAdmin()
                         || (vo.getOwnerId() != null && vo.getOwnerId().equals(UserContext.userId())))
+                // 在养的排前面：前端默认取第一个塘口，弃置塘没有采集引擎会一直"正在连接"
+                .sorted(java.util.Comparator.comparingInt(
+                        vo -> "active".equals(vo.getLifecycle()) ? 0 : 1))
                 .toList();
         return Result.success(ponds);
     }
@@ -58,6 +61,8 @@ public class PondController {
     @DeleteMapping("/{pondId}")
     public Result<Void> delete(@PathVariable Long pondId,
                                @RequestHeader(value = "X-Operator", required = false) String operator) {
+        // 删除鱼塘是高风险操作，仅管理员可执行；养殖户需走弃置申请
+        accessService.requireAdmin();
         String name = pondManager.nameOf(pondId);
         pondManager.deletePond(pondId);
         operationLogService.record(OperationModuleEnum.POND_CONFIG, OperationActionEnum.DELETE,

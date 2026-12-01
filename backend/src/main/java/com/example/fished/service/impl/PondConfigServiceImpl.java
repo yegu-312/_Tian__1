@@ -78,7 +78,7 @@ public class PondConfigServiceImpl extends ServiceImpl<PondConfigMapper, PondCon
                 ? "在养" : dto.getStatus());
 
         updateById(entity);
-        // //通知对应鱼塘的仿真引擎重新加载
+        // //通知对应鱼塘的采集引擎重新加载
         simReloadService.reload(pondId);
 
         operationLogService.record(OperationModuleEnum.POND_CONFIG, OperationActionEnum.UPDATE,

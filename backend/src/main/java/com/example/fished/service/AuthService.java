@@ -1,6 +1,8 @@
 package com.example.fished.service;
 
+import com.example.fished.dto.VerifyDTO;
 import com.example.fished.vo.LoginVO;
+import com.example.fished.vo.ProfileVO;
 
 public interface AuthService {
 
@@ -13,6 +15,12 @@ public interface AuthService {
      * 注册新账号（角色固定为 operator），成功返回可直接登录的用户信息。
      */
     LoginVO register(String username, String displayName, String password, String confirmPassword);
+
+    /** 提交实名认证 */
+    void verify(Long userId, VerifyDTO dto);
+
+    /** 查看个人信息（身份证/手机脱敏） */
+    ProfileVO profile(Long userId);
 
     /**
      * 修改当前登录用户的账号名和 / 或密码，成功返回更新后的用户信息。

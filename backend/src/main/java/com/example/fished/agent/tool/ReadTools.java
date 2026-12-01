@@ -22,6 +22,7 @@ import com.example.fished.sim.StrategyParams;
 import com.example.fished.sim.TemperatureGuard;
 import com.example.fished.vo.AeratorLogVO;
 import com.example.fished.vo.AlertVO;
+import com.example.fished.vo.ElectricityVO;
 import com.example.fished.vo.HistorySeriesVO;
 import com.example.fished.vo.PondVO;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -96,7 +97,7 @@ public class ReadTools {
                         (args, ctx) -> listPonds()),
 
                 tool("get_pond_realtime",
-                        "查询指定鱼塘的实时状态：当前溶氧、水温、增氧机开关、暂停/倍速、开机/关机/安全阈值，以及未来一段时间的预测最低溶氧。用户问“现在/当前”数据时调用。",
+                        "查询指定鱼塘的实时状态：当前溶氧、水温、增氧机开关、暂停状态、增氧功率档位、开机/关机/安全阈值，以及未来一段时间的预测最低溶氧。用户问“现在/当前”数据时调用。",
                         object(props(
                                 "pondId", prop("integer", "鱼塘 id，可先调用 list_ponds 获取"),
                                 "predictMinutes", prop("integer", "预测未来多少分钟，0-240，默认 30")),
@@ -180,7 +181,14 @@ public class ReadTools {
                                 "pondId", prop("integer", "鱼塘 id"),
                                 "minutes", prop("integer", "预测时长，1-240 分钟，默认 30")),
                                 List.of("pondId")),
-                        (args, ctx) -> predict(args))
+                        (args, ctx) -> predict(args)),
+
+                tool("get_pond_report",
+                        "生成指定鱼塘的一份体检报告，一次性汇总实时状态、溶氧趋势、最近告警、电价时段，供你直接给用户下结论。用户说\"体检\"\"全面看看\"\"这口塘怎么样\"\"生成报告\"\"周报\"时调用，省得逐个调工具。",
+                        object(props(
+                                "pondId", prop("integer", "鱼塘 id，可先调用 list_ponds 获取")),
+                                List.of("pondId")),
+                        (args, ctx) -> pondReport(args))
         );
     }
 
@@ -257,7 +265,8 @@ public class ReadTools {
         node.put("temperatureComfortMax", TemperatureGuard.COMFORT_MAX);
         node.put("aeratorOn", snapshot.aeratorOn());
         node.put("paused", snapshot.paused());
-        node.put("speed", snapshot.speed());
+        node.put("gear", snapshot.speed());
+        node.put("gearDesc", snapshot.speed() + " 档（实际功率 = 额定功率 × " + snapshot.speed() + "）");
         node.put("elapsedMinutes", snapshot.elapsedMinutes());
 
         ObjectNode thresholds = node.putObject("thresholds");
@@ -540,7 +549,9 @@ public class ReadTools {
     }
 
     private String electricity() {
-        return json(mapper.valueToTree(electricityPriceService.getConfig()));
+        ObjectNode node = mapper.valueToTree(electricityPriceService.getConfig());
+        node.put("note", "分时电价：峰时段电价高、谷时段电价低。增氧机实际功率 = 额定功率 × 当前档位，档位越高越耗电，结合当前时段选择档位可省电。");
+        return json(node);
     }
 
     private String predict(JsonNode args) {
@@ -685,6 +696,62 @@ public class ReadTools {
 
     private static double round2(double value) {
         return Math.round(value * 100.0) / 100.0;
+    }
+
+    /** 鱼塘体检报告：把实时、趋势、告警、电价聚合成一份，LLM 据此直接给结论 */
+    private String pondReport(JsonNode args) {
+        long pondId = pondId(args);
+        ObjectNode report = mapper.createObjectNode();
+        report.put("pondId", pondId);
+        report.put("pondName", pondManager.nameOf(pondId));
+
+        // 实时状态（复用 realtime，但去掉预测部分，简化）
+        SimulationEngine engine = requireEngine(pondId);
+        PondSnapshot snapshot = engine.getSnapshot();
+        StrategyParams strategy = engine.getStrategyParams();
+        report.put("currentDo", round2(snapshot.currentDo()));
+        report.put("temperature", round2(snapshot.temperature()));
+        report.put("ph", round2(snapshot.ph()));
+        report.put("aeratorOn", snapshot.aeratorOn());
+        report.put("gear", snapshot.speed());
+        ObjectNode thresholds = report.putObject("thresholds");
+        thresholds.put("safetyFloor", round2(strategy.safetyFloor()));
+        thresholds.put("onThreshold", round2(strategy.onThreshold()));
+        thresholds.put("offThreshold", round2(strategy.offThreshold()));
+
+        // 最近采样趋势
+        List<DoPoint> points = engine.getHistory(120);
+        if (!points.isEmpty()) {
+            report.put("recentMinDo", points.stream().mapToDouble(DoPoint::doValue).min().orElse(0));
+            report.put("recentMaxDo", points.stream().mapToDouble(DoPoint::doValue).max().orElse(0));
+            report.put("sampleCount", points.size());
+        }
+
+        // 最近告警（未处理的优先）
+        AlertQueryDTO alertDto = new AlertQueryDTO();
+        alertDto.setPage(1);
+        alertDto.setSize(5);
+        alertDto.setPondId(pondId);
+        PageResult<AlertVO> alertPage = alertService.pageQuery(alertDto);
+        report.put("alertTotal", alertPage.getTotal());
+        ArrayNode alerts = report.putArray("recentAlerts");
+        for (AlertVO alert : alertPage.getRecords()) {
+            ObjectNode a = alerts.addObject();
+            a.put("type", alert.getAlertTypeDesc());
+            a.put("level", alert.getLevelDesc());
+            a.put("status", alert.getStatusDesc());
+            a.put("message", alert.getMessage());
+        }
+
+        // 当前电价时段
+        ElectricityVO price = electricityPriceService.getConfig();
+        if (price != null && price.getCurrent() != null) {
+            report.put("currentPeriod", price.getCurrent().periodDesc());
+            report.put("currentPrice", price.getCurrent().price().doubleValue());
+        }
+
+        report.put("note", "报告仅为当前快照；给用户结论时先说溶氧是否安全，再给建议。");
+        return json(report);
     }
 
     private String json(JsonNode node) {

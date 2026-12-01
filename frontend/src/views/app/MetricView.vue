@@ -41,7 +41,7 @@ const kinds: Array<{ key: ChartKind; label: string }> = [
 
 const metricKey = ref<MetricKey>('doValue')
 const kind = ref<ChartKind>('line')
-const hours = ref(24)
+const days = ref(1)  // 时间范围：1/7/30 天
 const loading = ref(false)
 const series = ref<HistorySeries | null>(null)
 
@@ -81,7 +81,7 @@ async function load() {
     const base = live.value?.pondTime ? dayjs(live.value.pondTime) : dayjs()
     series.value = await historyApi.series(
       pondId,
-      base.subtract(hours.value, 'hour').format('YYYY-MM-DDTHH:mm:ss'),
+      base.subtract(days.value, 'day').format('YYYY-MM-DDTHH:mm:ss'),
       base.format('YYYY-MM-DDTHH:mm:ss'),
     )
   } catch (e) {
@@ -92,7 +92,7 @@ async function load() {
   }
 }
 
-watch(hours, load)
+watch(days, load)
 watch(() => pondStore.activeId, load)
 onMounted(load)
 </script>
@@ -124,9 +124,9 @@ onMounted(load)
     </div>
 
     <div class="tabs">
-      <button class="tab" :class="{ 'is-active': hours === 6 }" @click="hours = 6">6 小时</button>
-      <button class="tab" :class="{ 'is-active': hours === 24 }" @click="hours = 24">24 小时</button>
-      <button class="tab" :class="{ 'is-active': hours === 72 }" @click="hours = 72">3 天</button>
+      <button class="tab" :class="{ 'is-active': days === 1 }" @click="days = 1">24 小时</button>
+      <button class="tab" :class="{ 'is-active': days === 7 }" @click="days = 7">7 天</button>
+      <button class="tab" :class="{ 'is-active': days === 30 }" @click="days = 30">1 个月</button>
     </div>
 
     <div class="grow" />

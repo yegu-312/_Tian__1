@@ -31,6 +31,7 @@ class PhysicsTest {
                      Physics.waterTemperature(t,params),
                      Physics.daylightFactor(t),
                      aeratorOn,
+                     1,
                      params,
                      dtHours,
                      0.0);

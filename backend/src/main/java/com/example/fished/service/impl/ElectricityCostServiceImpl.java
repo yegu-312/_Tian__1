@@ -8,6 +8,7 @@ import com.example.fished.entity.PondConfig;
 import com.example.fished.mapper.AeratorLogMapper;
 import com.example.fished.service.ElectricityCostService;
 import com.example.fished.service.ElectricityPriceService;
+import com.example.fished.service.PondAccessService;
 import com.example.fished.sim.PondManager;
 import com.example.fished.sim.PondSnapshot;
 import com.example.fished.sim.SimulationEngine;
@@ -27,7 +28,7 @@ import java.util.Map;
 
 /**
  * 增氧机电费统计：从 aerator_log 还原真实开机区间，按鱼塘时间与分时电价估算。
- * 只做只读统计，不修改任何仿真状态。
+ * 只做只读统计，不修改任何运行状态。
  */
 @Service
 @Slf4j
@@ -39,13 +40,16 @@ public class ElectricityCostServiceImpl implements ElectricityCostService {
     private final PondManager pondManager;
     private final ElectricityPriceService electricityPriceService;
     private final AeratorLogMapper aeratorLogMapper;
+    private final PondAccessService pondAccessService;
 
     public ElectricityCostServiceImpl(PondManager pondManager,
                                       ElectricityPriceService electricityPriceService,
-                                      AeratorLogMapper aeratorLogMapper) {
+                                      AeratorLogMapper aeratorLogMapper,
+                                      PondAccessService pondAccessService) {
         this.pondManager = pondManager;
         this.electricityPriceService = electricityPriceService;
         this.aeratorLogMapper = aeratorLogMapper;
+        this.pondAccessService = pondAccessService;
     }
 
     @Override
@@ -61,6 +65,9 @@ public class ElectricityCostServiceImpl implements ElectricityCostService {
         BigDecimal powerKw = config.getAeratorPowerKw() != null
                 && config.getAeratorPowerKw().signum() > 0
                 ? config.getAeratorPowerKw() : DEFAULT_POWER_KW;
+        // 当前增氧档位：档位越高耗电越大，实际功率 = 额定功率 × 档位
+        int gear = snapshot.speed() > 0 ? snapshot.speed() : 1;
+        BigDecimal effectivePowerKw = powerKw.multiply(BigDecimal.valueOf(gear));
 
         ElectricityVO priceConfig = electricityPriceService.getConfig();
         List<BigDecimal> hourlyPrices = toHourlyPrices(priceConfig);
@@ -83,12 +90,13 @@ public class ElectricityCostServiceImpl implements ElectricityCostService {
                 .orderByAsc(AeratorLog::getId));
 
         Map<LocalDate, ElectricityCostCalculator.DayCost> days = ElectricityCostCalculator.calculate(
-                start, end, runningAtStart, events, powerKw, hourlyPrices, hourlyTypes);
+                start, end, runningAtStart, events, effectivePowerKw, hourlyPrices, hourlyTypes);
 
         ElectricityCostVO vo = new ElectricityCostVO();
         vo.setPondId(targetId);
         vo.setPondName(config.getPondName());
         vo.setPowerKw(powerKw.setScale(2, RoundingMode.HALF_UP));
+        vo.setGear(gear);
         vo.setPondTime(end);
         vo.setAeratorOn(snapshot.aeratorOn());
 
@@ -98,8 +106,9 @@ public class ElectricityCostServiceImpl implements ElectricityCostService {
         vo.setLast7Days(summary(days, today.minusDays(6), today));
         vo.setLast30Days(summary(days, today.minusDays(29), today));
 
-        List<ElectricityCostVO.Daily> daily = new ArrayList<>(7);
-        for (int i = 6; i >= 0; i--) {
+        // 明细返回最近 30 天，前端按「今天/一周/一个月」三个时间档切片展示
+        List<ElectricityCostVO.Daily> daily = new ArrayList<>(30);
+        for (int i = 29; i >= 0; i--) {
             LocalDate date = today.minusDays(i);
             ElectricityCostCalculator.DayCost day = days.get(date);
             daily.add(new ElectricityCostVO.Daily(
@@ -117,11 +126,17 @@ public class ElectricityCostServiceImpl implements ElectricityCostService {
 
     private Long resolvePondId(Long pondId) {
         if (pondId != null) {
+            // 指定塘口时也要校验归属，避免看到别人塘口的电费
+            pondAccessService.requireVisible(pondId);
             return pondId;
         }
-        List<Long> ids = pondManager.pondIds();
+        // 未指定时只在当前用户「在养」的塘口里取：审核中/已弃置的塘口没有引擎，不能拿来统计
+        List<Long> running = pondManager.pondIds();
+        List<Long> ids = pondAccessService.visiblePondIds().stream()
+                .filter(running::contains)
+                .toList();
         if (ids.isEmpty()) {
-            throw new BusinessException("暂无鱼塘，无法统计电费");
+            throw new BusinessException("还没有可统计的鱼塘，暂无电费数据");
         }
         return ids.get(0);
     }

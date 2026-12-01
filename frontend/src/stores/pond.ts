@@ -25,6 +25,9 @@ export const usePondStore = defineStore('pond', () => {
   const comparePond = computed(() => ponds.value.find((p) => p.id === compareId.value) ?? null)
   const activeName = computed(() => activePond.value?.pondName ?? '未选择鱼塘')
   const hasPonds = computed(() => ponds.value.length > 0)
+  /** 在养中的塘口（lifecycle === 'active'）；待审/弃置的不算 */
+  const activePonds = computed(() => ponds.value.filter((p) => p.lifecycle === 'active'))
+  const hasActivePonds = computed(() => activePonds.value.length > 0)
 
   function persistActive(id: number | null) {
     activeId.value = id
@@ -87,6 +90,8 @@ export const usePondStore = defineStore('pond', () => {
     comparePond,
     activeName,
     hasPonds,
+    activePonds,
+    hasActivePonds,
     load,
     select,
     selectCompare,

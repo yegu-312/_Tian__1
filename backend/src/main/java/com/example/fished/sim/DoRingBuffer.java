@@ -41,6 +41,23 @@ public class DoRingBuffer {
         deque.clear();
         lastSampleMinute=Long.MAX_VALUE;
     }
+    /**
+     * 启动回填：把持久化的历史点按时间顺序塞入缓冲区。
+     * 直接按传入顺序追加，不参与采样去重；末尾记录 lastSampleMinute 以便后续采样接续。
+     */
+    public void preload(List<DoPoint> points){
+        if(points==null||points.isEmpty()){
+            return;
+        }
+        for(DoPoint point : points){
+            if(deque.size()>=capacity){
+                deque.pollFirst();
+            }
+            deque.addLast(point);
+        }
+        lastSampleMinute=points.get(points.size()-1).minuteOffset();
+    }
+
     //当前存了多少条
     public int size(){
         return deque.size();

@@ -5,6 +5,7 @@ import com.example.fished.common.BusinessException;
 import com.example.fished.dto.HistoryQueryDTO;
 import com.example.fished.entity.DoSample;
 import com.example.fished.mapper.DoSampleMapper;
+import com.example.fished.service.PondAccessService;
 import com.example.fished.service.HistoryService;
 import com.example.fished.sim.PondManager;
 import com.example.fished.sim.SimulationEngine;
@@ -28,17 +29,21 @@ public class HistoryServiceImpl implements HistoryService {
 
     private final PondManager pondManager;
     private final DoSampleMapper doSampleMapper;
+    private final PondAccessService pondAccessService;
 
     @Value("${app.history.retention-days:31}")
     private int retentionDays;
 
-    public HistoryServiceImpl(PondManager pondManager, DoSampleMapper doSampleMapper) {
+    public HistoryServiceImpl(PondManager pondManager, DoSampleMapper doSampleMapper,
+                              PondAccessService pondAccessService) {
+        this.pondAccessService = pondAccessService;
         this.pondManager = pondManager;
         this.doSampleMapper = doSampleMapper;
     }
 
     @Override
     public HistorySeriesVO series(HistoryQueryDTO query) {
+        pondAccessService.requireVisible(query.getPondId());
         Resolved resolved = resolve(query);
         SimulationEngine engine = pondManager.requireEngine(resolved.pondId);
         StrategyParams strategy = engine.getStrategyParams();
@@ -74,6 +79,7 @@ public class HistoryServiceImpl implements HistoryService {
 
     @Override
     public CsvExport export(HistoryQueryDTO query) {
+        pondAccessService.requireVisible(query.getPondId());
         HistorySeriesVO vo = series(query);
         StringBuilder csv = new StringBuilder();
         csv.append((char) 0xFEFF).append("时间,溶氧(mg/L),水温(℃),pH,氨氮(mg/L),增氧机状态\n");

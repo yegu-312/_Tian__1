@@ -32,9 +32,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 多鱼塘运行中心：
- * - 启动时按 pond_config 的每一行创建一套独立仿真引擎；
+ * - 启动时按 pond_config 的每一行创建一套独立采集引擎；
  * - 每秒推进全部鱼塘；
- * - 新增鱼塘时同步创建策略、系统设置与仿真引擎。
+ * - 新增鱼塘时同步创建策略、系统设置与采集引擎。
  */
 @Slf4j
 @Component
@@ -77,7 +77,7 @@ public class PondManager {
         }
 
         for (PondConfig config : configs) {
-            // 待审 / 已弃置的塘口不启动仿真
+            // 待审 / 已弃置的塘口不启动采集
             if (config.getLifecycle() != null && !"active".equals(config.getLifecycle())) {
                 log.info("鱼塘 #{} 当前状态为 {}，跳过引擎启动", config.getId(), config.getLifecycle());
                 continue;
@@ -132,7 +132,7 @@ public class PondManager {
             try {
                 events.addAll(engine.tick());
             } catch (Exception e) {
-                log.error("鱼塘 #{} 仿真 tick 异常（已捕获，定时器继续运行）", pondId, e);
+                log.error("鱼塘 #{} 采集 tick 异常（已捕获，定时器继续运行）", pondId, e);
             }
         }
         return events;
@@ -198,7 +198,7 @@ public class PondManager {
         settingMapper.insert(setting);
 
         register(pondConfigMapper.selectById(pondId));
-        log.info("新增鱼塘 #{}（{}），已创建独立策略、系统设置与仿真引擎", pondId, name);
+        log.info("新增鱼塘 #{}（{}），已创建独立策略、系统设置与采集引擎", pondId, name);
         return PondVO.from(pondConfigMapper.selectById(pondId), requireEngine(pondId).getSnapshot());
     }
 
@@ -272,7 +272,7 @@ public class PondManager {
         log.info("塘口 #{}（{}）审批通过，引擎已启动", pondId, config.getPondName());
     }
 
-    /** 弃置通过：停掉引擎，塘口不再参与仿真 */
+    /** 弃置通过：停掉引擎，塘口不再参与运行 */
     @Transactional
     public synchronized void deactivate(Long pondId) {
         PondConfig config = requireConfig(pondId);
@@ -328,15 +328,50 @@ public class PondManager {
         }
 
         int stepSeconds = setting == null || setting.getStepSeconds() == null
-                ? 60 : setting.getStepSeconds();
+                ? 1 : setting.getStepSeconds();
         int sampleIntervalSec = setting == null || setting.getSampleIntervalSec() == null
                 ? 60 : setting.getSampleIntervalSec();
-        LocalDateTime startTime = LocalDate.now().atStartOfDay();
+        // 真实监控：鱼塘时间与现实时间一致，从当前时刻开始推进
+        LocalDateTime startTime = LocalDateTime.now();
 
         log.info("鱼塘 #{}「{}」引擎初始化：起始={}，步长={}秒，采样={}秒",
                 config.getId(), config.getPondName(), startTime, stepSeconds, sampleIntervalSec);
-        return new SimulationEngine(config.getId(), simParams, strategyParams,
+        SimulationEngine engine = new SimulationEngine(config.getId(), simParams, strategyParams,
                 stepSeconds, sampleIntervalSec, startTime, SimulationEngine.INITIAL_DO);
+        preloadHistory(config.getId(), engine, startTime);
+        return engine;
+    }
+
+    /** 启动时把数据库里最近的采样点回填到内存，让实时趋势图立即有历史曲线 */
+    private void preloadHistory(Long pondId, SimulationEngine engine, LocalDateTime startTime) {
+        try {
+            List<DoSample> rows = doSampleMapper.selectList(new LambdaQueryWrapper<DoSample>()
+                    .eq(DoSample::getPondId, pondId)
+                    .orderByDesc(DoSample::getPondTime)
+                    .orderByDesc(DoSample::getId)
+                    .last("LIMIT 2000"));
+            if (rows.isEmpty()) {
+                return;
+            }
+            // 时间从旧到新排列
+            java.util.Collections.reverse(rows);
+            List<DoPoint> points = new java.util.ArrayList<>(rows.size());
+            for (DoSample row : rows) {
+                long minuteOffset = java.time.Duration
+                        .between(startTime, row.getPondTime()).toMinutes();
+                points.add(new DoPoint(minuteOffset,
+                        row.getDoValue() == null ? 0 : row.getDoValue().doubleValue(),
+                        row.getTemperature() == null ? 0 : row.getTemperature().doubleValue(),
+                        Boolean.TRUE.equals(row.getAeratorOn()),
+                        row.getPhValue() == null ? Physics.DEFAULT_PH : row.getPhValue().doubleValue(),
+                        row.getAmmonia() == null ? Physics.DEFAULT_AMMONIA : row.getAmmonia().doubleValue()));
+            }
+            engine.preloadHistory(points);
+            log.info("鱼塘 #{} 回填历史 {} 条（{} ~ {}）", pondId, points.size(),
+                    rows.get(0).getPondTime(), rows.get(rows.size() - 1).getPondTime());
+        } catch (Exception e) {
+            log.warn("鱼塘 #{} 回填历史失败（已忽略，实时趋势图从当前重新积累）：{}", pondId, e.getMessage());
+        }
     }
 
     private List<PondConfig> listConfigs() {

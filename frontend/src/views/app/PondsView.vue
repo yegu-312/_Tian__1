@@ -3,15 +3,17 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { usePondStore } from '@/stores/pond'
 import { useUiStore } from '@/stores/ui'
-import { monitorApi } from '@/api/farm'
+import { monitorApi, applyApi } from '@/api/farm'
 import type { PondRealtime } from '@/api/types'
 import { buildDoOption } from '@/utils/charts'
 import { clockTime, doLevel, doTone, num } from '@/utils/format'
 import EChart from '@/components/base/EChart.vue'
 import AppIcon from '@/components/base/AppIcon.vue'
+import PondProfileDrawer from '@/components/base/PondProfileDrawer.vue'
 
 const pondStore = usePondStore()
 const ui = useUiStore()
+const profilePondId = ref<number | null>(null)
 const { ponds, activeId, compareId } = storeToRefs(pondStore)
 
 const newName = ref('')
@@ -48,10 +50,17 @@ async function create() {
 }
 
 async function remove(id: number, name: string) {
-  if (!window.confirm(`确定删除「${name}」？该塘的运行记录会一并移除。`)) return
+  // 删除改为提交待审核：填理由 → 管理员审批通过后才真正删除
+  const reason = window.prompt(`确定删除「${name}」？请填写删除原因（提交后需管理员审批）：`)
+  if (reason === null) return
+  if (!reason.trim()) {
+    ui.warn('请填写删除原因')
+    return
+  }
   try {
-    await pondStore.remove(id)
-    ui.success('鱼塘已删除')
+    await applyApi.applyDelete(id, reason.trim())
+    ui.success('删除申请已提交，等待管理员审批')
+    await pondStore.load()
   } catch (e) {
     ui.error((e as Error).message)
   }
@@ -75,6 +84,11 @@ async function loadCompare() {
 
 watch([activeId, compareId], loadCompare)
 onMounted(loadCompare)
+
+/* 只有"在养"的塘口才有实时数据；已弃置/审核中的列显示占位，不算危险 */
+function isRunning(pond: { lifecycle?: string | null }) {
+  return pond.lifecycle === 'active'
+}
 
 function levelOf(value: number) {
   return doTone[doLevel(value)]
@@ -110,33 +124,52 @@ function levelOf(value: number) {
               <tr v-for="pond in ponds" :key="pond.id">
                 <td>
                   <div class="row" style="gap: 6px">
-                    <strong>{{ pond.pondName }}</strong>
-                    <span v-if="pond.id === activeId" class="pill" data-tone="primary">当前</span>
+                    <strong class="pond-link" role="button" tabindex="0" @click="profilePondId = pond.id">{{ pond.pondName }}</strong>
+                    <span v-if="pond.id === activeId && isRunning(pond)" class="pill" data-tone="primary">当前</span>
                   </div>
                   <div class="small muted">{{ pond.species || '未填写品种' }} · {{ pond.areaMu ?? '—' }} 亩</div>
                 </td>
                 <td>
-                  <span class="num">{{ num(pond.currentDo) }}</span>
-                  <span class="pill" :data-tone="levelOf(pond.currentDo).tone" style="margin-left: 6px">
-                    {{ levelOf(pond.currentDo).text }}
-                  </span>
+                  <template v-if="isRunning(pond)">
+                    <span class="num">{{ num(pond.currentDo) }}</span>
+                    <span class="pill" :data-tone="levelOf(pond.currentDo).tone" style="margin-left: 6px">
+                      {{ levelOf(pond.currentDo).text }}
+                    </span>
+                  </template>
+                  <span v-else class="muted">—</span>
                 </td>
-                <td class="num">{{ num(pond.temperature) }} ℃</td>
-                <td class="num">{{ clockTime(pond.pondTime) }}</td>
+                <td class="num">
+                  <span v-if="isRunning(pond)">{{ num(pond.temperature) }} ℃</span>
+                  <span v-else class="muted">—</span>
+                </td>
+                <td class="num">
+                  <span v-if="isRunning(pond)">{{ clockTime(pond.pondTime) }}</span>
+                  <span v-else class="muted">—</span>
+                </td>
                 <td>
-                  <span class="pill" :data-tone="pond.paused ? 'warning' : 'success'">
-                    {{ pond.paused ? '已暂停' : '运行中' }}
-                  </span>
-                  <div class="small muted">{{ pond.lifecycleDesc }}</div>
+                  <template v-if="isRunning(pond)">
+                    <span class="pill" :data-tone="pond.paused ? 'warning' : 'success'">
+                      {{ pond.paused ? '已暂停' : '运行中' }}
+                    </span>
+                    <div class="small muted">{{ pond.lifecycleDesc }}</div>
+                  </template>
+                  <template v-else>
+                    <span class="pill" data-tone="muted">{{ pond.lifecycleDesc }}</span>
+                    <div class="small muted">无实时数据</div>
+                  </template>
                 </td>
                 <td>
                   <div class="row" style="gap: 6px">
-                    <button class="btn btn-sm" :disabled="pond.id === activeId" @click="pondStore.select(pond.id)">
+                    <button
+                      class="btn btn-sm"
+                      :disabled="pond.id === activeId || !isRunning(pond)"
+                      @click="pondStore.select(pond.id)"
+                    >
                       设为当前
                     </button>
                     <button
                       class="btn btn-sm"
-                      :disabled="pond.id === activeId"
+                      :disabled="pond.id === activeId || !isRunning(pond)"
                       @click="pondStore.selectCompare(compareId === pond.id ? null : pond.id)"
                     >
                       {{ compareId === pond.id ? '取消对比' : '对比' }}
@@ -176,9 +209,20 @@ function levelOf(value: number) {
       </div>
     </section>
   </div>
+  <PondProfileDrawer v-model:pondId="profilePondId" />
 </template>
 
 <style scoped>
+.pond-link {
+  cursor: pointer;
+  color: var(--primary, #12657a);
+  border-bottom: 1px dashed var(--primary-soft, rgba(18, 101, 122, 0.35));
+}
+
+.pond-link:hover {
+  color: var(--primary-strong, #0d5263);
+}
+
 .page {
   display: flex;
   flex-direction: column;

@@ -29,7 +29,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 塘口审批实现：建塘进草稿，审批通过后才启动仿真 */
+/** 塘口审批实现：建塘进草稿，审批通过后才启动采集 */
 @Slf4j
 @Service
 public class PondApplyServiceImpl implements PondApplyService {
@@ -99,6 +99,30 @@ public class PondApplyServiceImpl implements PondApplyService {
         applyMapper.insert(apply);
 
         log.info("弃置申请：塘口 #{}，原因：{}，申请人 {}", pondId, reason.trim(), operator);
+        return apply.getId();
+    }
+
+    @Override
+    public Long applyDelete(Long pondId, String reason, String operator) {
+        if (reason == null || reason.trim().isEmpty()) {
+            throw new BusinessException("请填写删除原因");
+        }
+        PondConfig config = accessService.requireVisible(pondId);
+        if (!"active".equals(config.getLifecycle())) {
+            throw new BusinessException("只有正常在养的塘口才能申请删除");
+        }
+        Long pending = applyMapper.selectCount(new LambdaQueryWrapper<PondApply>()
+                .eq(PondApply::getPondId, pondId)
+                .eq(PondApply::getStatus, ApplyStatusEnum.PENDING.getCode()));
+        if (pending != null && pending > 0) {
+            throw new BusinessException("该塘口已有待审核的申请，请等待处理");
+        }
+
+        pondManager.setLifecycle(pondId, "dispose_pending");
+        PondApply apply = newApply(pondId, ApplyTypeEnum.DELETE, reason.trim(), operator);
+        applyMapper.insert(apply);
+
+        log.info("删除申请：塘口 #{}，原因：{}，申请人 {}", pondId, reason.trim(), operator);
         return apply.getId();
     }
 
@@ -228,6 +252,8 @@ public class PondApplyServiceImpl implements PondApplyService {
 
         if (ApplyTypeEnum.CREATE.getCode().equals(apply.getApplyType())) {
             pondManager.activate(apply.getPondId());
+        } else if (ApplyTypeEnum.DELETE.getCode().equals(apply.getApplyType())) {
+            pondManager.deletePond(apply.getPondId());
         } else {
             pondManager.deactivate(apply.getPondId());
         }
@@ -251,6 +277,7 @@ public class PondApplyServiceImpl implements PondApplyService {
         if (ApplyTypeEnum.CREATE.getCode().equals(apply.getApplyType())) {
             pondManager.setLifecycle(apply.getPondId(), "rejected");
         } else {
+            // 弃置、删除被驳回都恢复在养
             pondManager.setLifecycle(apply.getPondId(), "active");
         }
 

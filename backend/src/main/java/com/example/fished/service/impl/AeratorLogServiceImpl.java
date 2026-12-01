@@ -3,11 +3,13 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.example.fished.common.PageResult;
+import com.example.fished.common.UserContext;
 import com.example.fished.common.enums.AeratorActionEnum;
 import com.example.fished.dto.AeratorLogQueryDTO;
 import com.example.fished.entity.AeratorLog;
 import com.example.fished.mapper.AeratorLogMapper;
 import com.example.fished.service.AeratorLogService;
+import com.example.fished.service.PondAccessService;
 import com.example.fished.sim.event.AeratorStateChangedEvent;
 import com.example.fished.vo.AeratorLogVO;
 import org.springframework.stereotype.Service;
@@ -18,6 +20,12 @@ import java.util.List;
 //记录增氧机情况
 @Service
 public class AeratorLogServiceImpl  extends ServiceImpl<AeratorLogMapper, AeratorLog>implements AeratorLogService {
+
+    private final PondAccessService pondAccessService;
+
+    public AeratorLogServiceImpl(PondAccessService pondAccessService) {
+        this.pondAccessService = pondAccessService;
+    }
     //记录增氧事件
     @Override
     public void record(AeratorStateChangedEvent event){
@@ -43,6 +51,15 @@ public class AeratorLogServiceImpl  extends ServiceImpl<AeratorLogMapper, Aerato
                         AeratorLog::getPondTime, dto.getEndTime())
                   .orderByDesc(AeratorLog::getPondTime)
                 .orderByDesc(AeratorLog::getId);
+        // 养殖户只看自己塘口的增氧记录
+        if (!UserContext.isAdmin()) {
+            List<Long> visible = pondAccessService.visiblePondIds();
+            if (visible.isEmpty()) {
+                wrapper.eq(AeratorLog::getId, -1L);
+            } else {
+                wrapper.in(AeratorLog::getPondId, visible);
+            }
+        }
 
         Page<AeratorLog> page = page(new Page<>(dto.getPage(), dto.getSize()), wrapper);
         List<AeratorLogVO> vos = page.getRecords().stream().map(AeratorLogVO::from).toList();

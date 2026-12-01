@@ -7,6 +7,7 @@ import { applyApi } from '@/api/farm'
 import type { PondApply } from '@/api/types'
 import { dateTime } from '@/utils/format'
 import AppIcon from '@/components/base/AppIcon.vue'
+import RegionPicker from '@/components/base/RegionPicker.vue'
 
 const pondStore = usePondStore()
 const ui = useUiStore()
@@ -133,7 +134,7 @@ onMounted(loadMine)
 
           <label class="field">
             <span class="field-label">省市区</span>
-            <input v-model="form.addressRegion" class="input" maxlength="64" />
+            <RegionPicker v-model="form.addressRegion" default-province="江西省" />
           </label>
           <label class="field">
             <span class="field-label">详细地址</span>

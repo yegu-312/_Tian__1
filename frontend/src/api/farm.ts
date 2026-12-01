@@ -115,6 +115,8 @@ export const applyApi = {
   create: (payload: PondApplyPayload) => http.post<PondApply>('/pond-applies', payload),
   dispose: (pondId: number, reason: string) =>
     http.post<void>(`/pond-applies/dispose/${pondId}`, { reason }),
+  applyDelete: (pondId: number, reason: string) =>
+    http.post<void>(`/pond-applies/delete/${pondId}`, { reason }),
   latest: (pondId: number) =>
     http.get<PondApply | null>('/pond-applies/latest', { params: { pondId } }),
   mine: () => http.get<PondApply[]>('/pond-applies/mine'),

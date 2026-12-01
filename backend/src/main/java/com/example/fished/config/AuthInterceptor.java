@@ -37,6 +37,16 @@ public class AuthInterceptor implements HandlerInterceptor {
             // 接口结果不允许缓存，退出后按浏览器“后退”不会看到上一个账号的数据
             response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
             response.setHeader("Pragma", "no-cache");
+
+            // 实名门槛：未认证只能访问认证与档案相关接口
+            if (!user.isVerified() && !isVerifyPath(request.getRequestURI())) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                response.setContentType("application/json;charset=UTF-8");
+                objectMapper.writeValue(response.getWriter(),
+                        Result.fail(ResultCodeEnum.FORBIDDEN.getCode(), "请先完成实名认证"));
+                return false;
+            }
             return true;
         }
 
@@ -46,6 +56,11 @@ public class AuthInterceptor implements HandlerInterceptor {
         objectMapper.writeValue(response.getWriter(),
                 Result.fail(ResultCodeEnum.UNAUTHORIZED.getCode(), "未登录或登录已过期，请重新登录"));
         return false;
+    }
+
+    /** 未认证时仍然放行的接口：认证、档案、退出、会话信息 */
+    private boolean isVerifyPath(String uri) {
+        return uri.startsWith("/api/auth/");
     }
 
     @Override

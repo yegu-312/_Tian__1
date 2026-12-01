@@ -31,7 +31,6 @@ export const farmMenu: MenuGroup[] = [
     title: '塘口',
     items: [
       { path: '/ponds', label: '鱼塘管理', icon: 'grid' },
-      { path: '/pond-profile', label: '塘口档案', icon: 'document' },
       { path: '/pond-apply', label: '建塘申请', icon: 'plus' },
       { path: '/pond', label: '水体参数', icon: 'waves' },
     ],

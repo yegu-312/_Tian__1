@@ -23,7 +23,7 @@ public final class DoPredictor {
             double temperature = Physics.waterTemperature(t, params);
             double light = Physics.daylightFactor(t);
             doValue = Physics.nextDo(doValue, temperature, light,
-                    aeratorOn, params, STEP_MINUTES /
+                    aeratorOn, 1, params, STEP_MINUTES /
                             60.0, NO_NOISE);
             points.add(new DoPoint(startMinuteOffset + i, round2(doValue),
                     round2(temperature), aeratorOn, round2(Physics.naturalPh(t))));

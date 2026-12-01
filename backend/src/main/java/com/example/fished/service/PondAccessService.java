@@ -4,7 +4,10 @@ import com.example.fished.common.BusinessException;
 import com.example.fished.common.ResultCodeEnum;
 import com.example.fished.common.UserContext;
 import com.example.fished.entity.PondConfig;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.fished.mapper.PondConfigMapper;
+
+import java.util.List;
 import org.springframework.stereotype.Service;
 
 /**
@@ -18,6 +21,16 @@ public class PondAccessService {
 
     public PondAccessService(PondConfigMapper pondConfigMapper) {
         this.pondConfigMapper = pondConfigMapper;
+    }
+
+    /** 当前用户可见的塘口 ID 列表：管理员是全部，养殖户只有自己的 */
+    public List<Long> visiblePondIds() {
+        LambdaQueryWrapper<PondConfig> wrapper = new LambdaQueryWrapper<PondConfig>()
+                .select(PondConfig::getId);
+        if (!UserContext.isAdmin()) {
+            wrapper.eq(PondConfig::getOwnerId, UserContext.userId());
+        }
+        return pondConfigMapper.selectList(wrapper).stream().map(PondConfig::getId).toList();
     }
 
     /** 校验当前用户能看到这口塘，并返回配置 */

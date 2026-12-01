@@ -57,6 +57,7 @@ public final class Physics {
                                 double waterTemperature,
                                 double daylightFactor,
                                 boolean aeratorOn,
+                                int gear,
                                 SimParams params,
                                 double dtHours,
                                 double noise){
@@ -65,7 +66,8 @@ public final class Physics {
         double produce=params.produceCoefficient()*daylightFactor*deficit;
         double temperaturFactor=Math.pow(Q10,(waterTemperature-REFERENCE_TEMPERATURE)/10.0);
         double consume=params.consumeCoefficient()*temperaturFactor;
-        double aeration=aeratorOn? params.aeratorRate()*deficit:0.0;
+        // 增氧档位越高，产氧越强（1 档为额定速率，N 档为 N 倍）
+        double aeration=aeratorOn? params.aeratorRate()*deficit*gear:0.0;
         double escape=ESCAPE_RATE*Math.max(0.0,doValue-saturation);
         double next=doValue+(produce+aeration-consume-escape)*dtHours+noise;
         return Math.max(0.0,next);

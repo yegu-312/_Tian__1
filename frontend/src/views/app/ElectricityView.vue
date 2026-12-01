@@ -19,9 +19,16 @@ const saving = ref(false)
 const data = ref<Electricity | null>(null)
 const cost = ref<ElectricityCost | null>(null)
 const draft = ref<PricePeriod[]>([])
+const costRange = ref<'day' | 'week' | 'month'>('week')
 
 const priceOption = computed(() => (data.value ? buildPriceOption(data.value) : {}))
-const costOption = computed(() => (cost.value ? buildCostOption(cost.value.daily) : {}))
+const costOption = computed(() => {
+  if (!cost.value) return {}
+  const daily = cost.value.daily ?? []
+  if (costRange.value === 'day') return buildCostOption(daily.slice(-1))
+  if (costRange.value === 'week') return buildCostOption(daily.slice(-7))
+  return buildCostOption(daily)
+})
 
 const summaries = computed(() => {
   const c = cost.value
@@ -162,7 +169,14 @@ onMounted(load)
       </section>
 
       <section class="card">
-        <div class="card-head"><div class="card-title">最近 7 天电费构成</div></div>
+        <div class="card-head">
+  <div class="card-title">电费构成</div>
+  <div class="row" style="gap: 6px">
+    <button class="btn btn-sm" :class="{ 'btn-primary': costRange === 'day' }" @click="costRange = 'day'">今天</button>
+    <button class="btn btn-sm" :class="{ 'btn-primary': costRange === 'week' }" @click="costRange = 'week'">一周</button>
+    <button class="btn btn-sm" :class="{ 'btn-primary': costRange === 'month' }" @click="costRange = 'month'">一个月</button>
+  </div>
+</div>
         <div class="card-body"><EChart :option="costOption" height="260px" /></div>
       </section>
     </div>

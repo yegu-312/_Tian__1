@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 
 /**
  * 历史采样保留策略：每天凌晨清理超过保留天数的 do_sample 数据。
- * 以鱼塘仿真时间为准，默认保留 31 天，可通过 app.history.retention-days 调整。
+ * 以鱼塘时间为准，默认保留 31 天，可通过 app.history.retention-days 调整。
  */
 @Slf4j
 @Component

@@ -16,6 +16,8 @@ public class ElectricityCostVO {
     private String pondName;
     /** 计算使用的增氧机额定功率（kW） */
     private BigDecimal powerKw;
+    /** 当前增氧档位（1-4） */
+    private Integer gear;
     /** 统计截止的鱼塘时间 */
     private LocalDateTime pondTime;
     private boolean aeratorOn;

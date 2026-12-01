@@ -7,7 +7,9 @@ import com.example.fished.common.ResultCodeEnum;
 import com.example.fished.entity.SysUser;
 import com.example.fished.mapper.SysUserMapper;
 import com.example.fished.service.AuthService;
+import com.example.fished.dto.VerifyDTO;
 import com.example.fished.vo.LoginVO;
+import com.example.fished.vo.ProfileVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
@@ -73,7 +75,64 @@ public class AuthServiceImpl implements AuthService {
         }
 
         log.info("用户登录成功：{}（{}）", user.getUsername(), user.getRole());
-        return new LoginVO(user.getId(), user.getUsername(), user.getDisplayName(), user.getRole());
+        return toLoginVO(user);
+    }
+
+    @Override
+    public void verify(Long userId, VerifyDTO dto) {
+        SysUser user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            throw new BusinessException("用户不存在");
+        }
+        // 出生日期段必须是合法日期，挡住随手乱敲的数字
+        String birth = dto.getIdCard().substring(6, 14);
+        try {
+            java.time.LocalDate.parse(birth, java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new BusinessException("身份证号中的出生日期不合法");
+        }
+
+        user.setRealName(dto.getRealName().trim());
+        user.setIdCard(dto.getIdCard().toUpperCase());
+        user.setPhone(dto.getPhone());
+        user.setVerifiedAt(java.time.LocalDateTime.now());
+        sysUserMapper.updateById(user);
+    }
+
+    @Override
+    public ProfileVO profile(Long userId) {
+        SysUser user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            throw new BusinessException("用户不存在");
+        }
+        ProfileVO vo = new ProfileVO();
+        vo.setId(user.getId());
+        vo.setUsername(user.getUsername());
+        vo.setDisplayName(user.getDisplayName());
+        vo.setRole(user.getRole());
+        vo.setRealName(user.getRealName());
+        vo.setIdCardMasked(mask(user.getIdCard(), 4, 4));
+        vo.setPhoneMasked(mask(user.getPhone(), 3, 4));
+        vo.setVerifiedAt(user.getVerifiedAt());
+        vo.setVerified("admin".equalsIgnoreCase(user.getRole()) || user.getVerifiedAt() != null);
+        vo.setDemo(user.getIsDemo() != null && user.getIsDemo() == 1);
+        return vo;
+    }
+
+    /** 保留前 head 位与后 tail 位，中间以 * 填充 */
+    private String mask(String raw, int head, int tail) {
+        if (raw == null || raw.length() <= head + tail) {
+            return raw;
+        }
+        return raw.substring(0, head) + "*".repeat(raw.length() - head - tail)
+                + raw.substring(raw.length() - tail);
+    }
+
+    /** 统一转换：附带是否已实名（管理员不参与实名校验，恒为 true） */
+    private LoginVO toLoginVO(SysUser user) {
+        LoginVO vo = new LoginVO(user.getId(), user.getUsername(), user.getDisplayName(), user.getRole());
+        vo.setVerified("admin".equalsIgnoreCase(user.getRole()) || user.getVerifiedAt() != null);
+        return vo;
     }
 
     @Override
@@ -126,7 +185,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         log.info("新用户注册成功：id={}，username={}", user.getId(), user.getUsername());
-        return new LoginVO(user.getId(), user.getUsername(), user.getDisplayName(), user.getRole());
+        return toLoginVO(user);
     }
 
     @Override
@@ -177,7 +236,7 @@ public class AuthServiceImpl implements AuthService {
         log.info("账号信息已更新：id={}，用户名={}，修改用户名={}，修改密码={}",
                 user.getId(), user.getUsername(), usernameChanged, passwordChanged);
 
-        return new LoginVO(user.getId(), user.getUsername(), user.getDisplayName(), user.getRole());
+        return toLoginVO(user);
     }
 
     @Override

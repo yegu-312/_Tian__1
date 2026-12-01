@@ -2,13 +2,16 @@ package com.example.fished.controller;
 
 import com.example.fished.common.BusinessException;
 import com.example.fished.common.Result;
+import com.example.fished.common.UserContext;
 import com.example.fished.common.ResultCodeEnum;
 import com.example.fished.dto.AccountDeleteDTO;
 import com.example.fished.dto.AccountUpdateDTO;
 import com.example.fished.dto.LoginDTO;
 import com.example.fished.dto.RegisterDTO;
 import com.example.fished.service.AuthService;
+import com.example.fished.dto.VerifyDTO;
 import com.example.fished.vo.LoginVO;
+import com.example.fished.vo.ProfileVO;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
@@ -100,6 +103,27 @@ public class AuthController {
             session.invalidate();
         }
         return Result.success();
+    }
+
+    /** 提交实名认证：姓名 + 身份证 + 手机号，通过后解除限制 */
+    @PostMapping("/verify")
+    public Result<Void> verify(@Valid @RequestBody VerifyDTO dto, HttpServletRequest request) {
+        authService.verify(UserContext.requireUserId(), dto);
+        // 认证后刷新会话里的标记，避免还要重新登录
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            Object value = session.getAttribute(SESSION_USER);
+            if (value instanceof LoginVO user) {
+                user.setVerified(true);
+            }
+        }
+        return Result.success(null);
+    }
+
+    /** 个人信息（身份证、手机号脱敏返回） */
+    @GetMapping("/profile")
+    public Result<ProfileVO> profile() {
+        return Result.success(authService.profile(UserContext.requireUserId()));
     }
 
     @PostMapping("/logout")

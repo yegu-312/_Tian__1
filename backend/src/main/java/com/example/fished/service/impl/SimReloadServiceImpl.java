@@ -14,7 +14,7 @@ import com.example.fished.sim.SimParams;
 import com.example.fished.sim.StrategyParams;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-//仿真引擎的"重启按钮"服务
+//采集引擎的"重启按钮"服务
 @Service
 @Slf4j
 public class SimReloadServiceImpl implements SimReloadService {
@@ -46,10 +46,10 @@ public class SimReloadServiceImpl implements SimReloadService {
                 new LambdaQueryWrapper<SimSetting>()
                         .eq(SimSetting::getPondId, pondId)
                         .orderByAsc(SimSetting::getId)
-                        .last("LIMIT 1")); // 仿真设置
+                        .last("LIMIT 1")); // 运行设置
         SimParams simParams = SimAssembler.toSimParams(pondConfig); // 水体物理参数
         StrategyParams strategyParams = SimAssembler.toStrategyParams(strategy, setting);// 策略参数
-        //提取仿真步长和采样间隔
+        //提取计算步长和采样间隔
         int stepSeconds = setting == null || setting.getStepSeconds() == null
                 ? 60 : setting.getStepSeconds();
         int sampleIntervalSec = setting == null || setting.getSampleIntervalSec() == null

@@ -1,5 +1,7 @@
 package com.example.fished.service.impl;
 
+import com.example.fished.common.UserContext;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -51,6 +53,10 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Ope
                         OperationLog::getOperator, dto.getOperator())
                 .orderByDesc(OperationLog::getCreateTime)
                 .orderByDesc(OperationLog::getId);
+        // 养殖户只看自己的操作记录；否则新账号一进来就看到别人的历史
+        if (!UserContext.isAdmin()) {
+            wrapper.eq(OperationLog::getOperator, UserContext.username());
+        }
 
         Page<OperationLog> page = page(new Page<>(dto.getPage(), dto.getSize()), wrapper);
 

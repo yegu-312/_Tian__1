@@ -232,7 +232,7 @@ CREATE TABLE IF NOT EXISTS pond_apply (
 CREATE TABLE IF NOT EXISTS do_sample (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
     pond_id BIGINT NOT NULL COMMENT '鱼塘 ID',
-    pond_time DATETIME NOT NULL COMMENT '鱼塘仿真时间',
+    pond_time DATETIME NOT NULL COMMENT '鱼塘时间',
     do_value DECIMAL(6, 2) DEFAULT NULL COMMENT '溶氧 mg/L',
     temperature DECIMAL(6, 2) DEFAULT NULL COMMENT '水温 ℃',
     ph_value DECIMAL(5, 2) DEFAULT NULL COMMENT 'pH',
@@ -358,3 +358,50 @@ SET @pond_region_index_ddl = IF(@pond_config_exists > 0 AND @pond_region_index_e
 PREPARE pond_region_index_stmt FROM @pond_region_index_ddl;
 EXECUTE pond_region_index_stmt;
 DEALLOCATE PREPARE pond_region_index_stmt;
+
+-- ---------------------------------------------------------------
+-- sys_user 增加实名认证字段（姓名 / 身份证 / 手机 / 认证时间 / 演示账号标记）
+-- 演示环境：身份证号明文保存，未做加密；真实上线应改为加密或仅存哈希。
+-- ---------------------------------------------------------------
+SET @su_real_name = (SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'sys_user' AND column_name = 'real_name');
+SET @su_real_name_ddl = IF(@su_real_name = 0,
+    'ALTER TABLE sys_user ADD COLUMN real_name VARCHAR(32) DEFAULT NULL COMMENT ''真实姓名'' AFTER display_name',
+    'SELECT 1');
+PREPARE su1 FROM @su_real_name_ddl; EXECUTE su1; DEALLOCATE PREPARE su1;
+
+SET @su_id_card = (SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'sys_user' AND column_name = 'id_card');
+SET @su_id_card_ddl = IF(@su_id_card = 0,
+    'ALTER TABLE sys_user ADD COLUMN id_card VARCHAR(18) DEFAULT NULL COMMENT ''身份证号'' AFTER real_name',
+    'SELECT 1');
+PREPARE su2 FROM @su_id_card_ddl; EXECUTE su2; DEALLOCATE PREPARE su2;
+
+SET @su_phone = (SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'sys_user' AND column_name = 'phone');
+SET @su_phone_ddl = IF(@su_phone = 0,
+    'ALTER TABLE sys_user ADD COLUMN phone VARCHAR(11) DEFAULT NULL COMMENT ''手机号'' AFTER id_card',
+    'SELECT 1');
+PREPARE su3 FROM @su_phone_ddl; EXECUTE su3; DEALLOCATE PREPARE su3;
+
+SET @su_verified = (SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'sys_user' AND column_name = 'verified_at');
+SET @su_verified_ddl = IF(@su_verified = 0,
+    'ALTER TABLE sys_user ADD COLUMN verified_at DATETIME DEFAULT NULL COMMENT ''实名认证时间'' AFTER phone',
+    'SELECT 1');
+PREPARE su4 FROM @su_verified_ddl; EXECUTE su4; DEALLOCATE PREPARE su4;
+
+SET @su_demo = (SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'sys_user' AND column_name = 'is_demo');
+SET @su_demo_ddl = IF(@su_demo = 0,
+    'ALTER TABLE sys_user ADD COLUMN is_demo TINYINT NOT NULL DEFAULT 0 COMMENT ''1 演示/测试账号（合成身份）'' AFTER verified_at',
+    'SELECT 1');
+PREPARE su5 FROM @su_demo_ddl; EXECUTE su5; DEALLOCATE PREPARE su5;
+
+-- 存量账号补占位实名，避免升级后被拦在认证页（管理员不参与）
+UPDATE sys_user
+SET real_name = COALESCE(NULLIF(real_name, ''), display_name, username),
+    id_card = COALESCE(id_card, '360121199001010001'),
+    phone = COALESCE(phone, '13900000001'),
+    verified_at = COALESCE(verified_at, NOW())
+WHERE role <> 'admin' AND verified_at IS NULL;

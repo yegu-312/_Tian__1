@@ -31,7 +31,7 @@ public class PondConfig extends  BaseEntity {
     /** 增氧机额定功率（kW），用于电费估算 */
     private BigDecimal aeratorPowerKw;
 
-    /* ---------------- 塘口档案（建档信息，不参与仿真计算） ---------------- */
+    /* ---------------- 塘口档案（建档信息，不参与运行计算） ---------------- */
 
     /** 地址（省市区） */
     private String addressRegion;

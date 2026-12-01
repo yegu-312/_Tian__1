@@ -11,12 +11,13 @@ import { buildDoOption } from '@/utils/charts'
 import { alertTone, clockTime, dateTime, doLevel, doTone, money, num } from '@/utils/format'
 import EChart from '@/components/base/EChart.vue'
 import AppIcon from '@/components/base/AppIcon.vue'
+import NoPondState from '@/components/base/NoPondState.vue'
 
 const realtime = useRealtimeStore()
 const pondStore = usePondStore()
 const ui = useUiStore()
 const { data: live } = storeToRefs(realtime)
-const { activePond } = storeToRefs(pondStore)
+const { activePond, hasActivePonds } = storeToRefs(pondStore)
 
 const showPrediction = ref(true)
 const busy = ref(false)
@@ -39,7 +40,6 @@ const phStatus = computed(() => live.value?.phStatus)
 
 const aeratorText = computed(() => (live.value?.aeratorOn ? '运行中' : '已停机'))
 const aeratorTone = computed(() => (live.value?.aeratorOn ? 'success' : 'muted'))
-const isPaused = computed(() => live.value?.paused ?? false)
 const speed = computed(() => live.value?.speed ?? 1)
 
 async function loadSide() {
@@ -69,19 +69,6 @@ async function toggleAerator() {
   }
 }
 
-async function togglePause() {
-  busy.value = true
-  try {
-    if (isPaused.value) await clockApi.resume(pondStore.activeId ?? undefined)
-    else await clockApi.pause(pondStore.activeId ?? undefined)
-    await realtime.refresh(pondStore.activeId)
-    ui.success(isPaused.value ? '仿真已继续' : '仿真已暂停')
-  } catch (e) {
-    ui.error((e as Error).message)
-  } finally {
-    busy.value = false
-  }
-}
 
 async function setSpeed(value: number) {
   try {
@@ -96,10 +83,14 @@ onMounted(loadSide)
 </script>
 
 <template>
-  <div v-if="!live" class="card">
+  <div v-if="!hasActivePonds" class="page">
+    <NoPondState />
+  </div>
+
+  <div v-else-if="!live" class="card">
     <div class="empty">
       <div class="empty-title">正在连接鱼塘</div>
-      <p>仿真引擎每 3 秒回传一次数据，请稍候…</p>
+      <p>数据服务每 3 秒回传一次数据，请稍候…</p>
     </div>
   </div>
 
@@ -199,20 +190,18 @@ onMounted(loadSide)
                 <AppIcon :name="live.aeratorOn ? 'pause' : 'play'" :size="13" />
                 {{ live.aeratorOn ? '手动停机' : '手动增氧' }}
               </button>
-              <button class="btn" :disabled="busy" @click="togglePause">
-                {{ isPaused ? '继续' : '暂停' }}
-              </button>
             </div>
             <div class="row" style="margin-top: 10px; gap: 6px">
-              <span class="small muted">倍速</span>
+              <span class="small muted">增氧档位</span>
               <button
-                v-for="s in [1, 2, 4, 8]"
+                v-for="s in [1, 2, 3, 4]"
                 :key="s"
                 class="btn btn-sm"
                 :class="{ 'btn-primary': speed === s }"
+                :title="`${s} 档`"
                 @click="setSpeed(s)"
               >
-                ×{{ s }}
+                {{ s }} 档
               </button>
             </div>
           </div>

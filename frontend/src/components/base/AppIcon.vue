@@ -34,6 +34,7 @@ const paths: Record<string, string> = {
   play: 'M8 5l11 7-11 7V5Z',
   pause: 'M9 5v14M15 5v14',
   download: 'M12 4v10M8 11l4 4 4-4M5 20h14',
+  chat: 'M21 12a8 8 0 0 1-8 8H5.6l-2.1 2.1c-.6.6-1.6.2-1.6-.7V12a8 8 0 0 1 8-8h3a8 8 0 0 1 8 8ZM8 11h.01M12 11h.01M16 11h.01',
 }
 
 const d = computed(() => paths[props.name] ?? paths.gauge)

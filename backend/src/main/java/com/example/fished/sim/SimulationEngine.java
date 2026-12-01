@@ -18,7 +18,7 @@ import java.util.concurrent.locks.ReentrantLock;
 public class SimulationEngine {
     private static final int BUFFER_CAPACITY = 2000;
     public static final double INITIAL_DO=6.0;
-    public static final int MAX_SPEED=3600;
+    public static final int MAX_GEAR = 4;
     private static final double NOISE_SCALE=0.02;
 
     private final long pondId;
@@ -65,7 +65,8 @@ public class SimulationEngine {
         }
     }
     private  List<SimEvent> advance() {
-        long advanceSeconds = (long) stepSeconds * state.getSpeed();
+        // 时间按固定步长推进（不再受档位影响），档位只决定增氧机的功率
+        long advanceSeconds = stepSeconds;
         long advanceMinutes = advanceSeconds / 60;
         state.advance(state.getPondTime().plusSeconds(advanceSeconds), advanceMinutes);
 
@@ -77,7 +78,7 @@ public class SimulationEngine {
         double nextDo = Physics.nextDo(
                 state.getDoValue(), temperature,
                 light,
-                state.isAeratorOn(), simParams,
+                state.isAeratorOn(), state.getSpeed(), simParams,
                 dtHours, noise);
 
         state.setTemperature(temperature);
@@ -201,6 +202,16 @@ public class SimulationEngine {
             lock.unlock();
         }
     }
+    /** 启动时从数据库回填历史采样点到内存，让实时趋势图立即有曲线 */
+    public void preloadHistory(List<DoPoint> points){
+        lock.lock();
+        try{
+            history.preload(points);
+        }finally{
+            lock.unlock();
+        }
+    }
+
     public int getHistorySize() {
         lock.lock();
         try {
@@ -230,7 +241,7 @@ public class SimulationEngine {
         return strategyParams;
     }
 
-    //安全地把仿真引擎暂停，并返回暂停那一刻的快照
+    //安全地把采集引擎暂停，并返回暂停那一刻的快照
     public PondSnapshot pause(){
         lock.lock();
         try {
@@ -253,10 +264,10 @@ public class SimulationEngine {
         }
     }
 
-    //改倍速
+    // 设置增氧机功率档位（1-4 档，档位越高产氧越强、耗电越大）
     public PondSnapshot setSpeed(int speed) {
-        if (speed < 1 || speed > MAX_SPEED) {
-            throw new BusinessException("倍速必须在 1~ " + MAX_SPEED + " 之间");
+        if (speed < 1 || speed > MAX_GEAR) {
+            throw new BusinessException("增氧档位必须在 1~" + MAX_GEAR + " 之间");
         }
         lock.lock();
         try {

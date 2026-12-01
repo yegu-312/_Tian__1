@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 鱼塘历史记录（溶氧 / 水温 / 增氧机），按鱼塘仿真时间查询。
+ * 鱼塘历史记录（溶氧 / 水温 / 增氧机），按鱼塘时间查询。
  */
 @RestController
 @RequestMapping("/api/history")

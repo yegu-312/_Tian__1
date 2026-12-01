@@ -27,4 +27,19 @@ public class SysUser extends BaseEntity {
 
     /** 1 启用，0 停用 */
     private Integer enabled;
+
+    /** 真实姓名 */
+    private String realName;
+
+    /** 身份证号（演示环境明文保存） */
+    private String idCard;
+
+    /** 手机号 */
+    private String phone;
+
+    /** 实名认证时间；为空表示未认证 */
+    private java.time.LocalDateTime verifiedAt;
+
+    /** 1 表示演示/测试账号（身份信息为合成数据） */
+    private Integer isDemo;
 }
