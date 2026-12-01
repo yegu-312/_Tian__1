@@ -43,7 +43,10 @@ export const adminApi = {
   notices: () => http.get<Notice[]>('/admin/notices'),
   createNotice: (payload: { title: string; content: string; level: 'info' | 'warn' }) =>
     http.post<Notice>('/admin/notices', payload),
+  updateNotice: (id: number, payload: { title: string; content: string; level: 'info' | 'warn' }) =>
+    http.put<Notice>(`/admin/notices/${id}`, payload),
   toggleNotice: (id: number) => http.post<Notice>(`/admin/notices/${id}/toggle`),
+  deleteNotice: (id: number) => http.del<void>(`/admin/notices/${id}`),
 
   alerts: (params: {
     level?: string

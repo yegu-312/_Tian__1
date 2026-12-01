@@ -81,4 +81,27 @@ public class PlatformService {
         notice.setPublished(notice.getPublished() != null && notice.getPublished() == 1 ? 0 : 1);
         noticeMapper.updateById(notice);
     }
+
+    public SysNotice updateNotice(Long id, String title, String content, String level) {
+        if (title == null || title.trim().isEmpty()) {
+            throw new BusinessException("公告标题不能为空");
+        }
+        SysNotice notice = id == null ? null : noticeMapper.selectById(id);
+        if (notice == null) {
+            throw new BusinessException("公告不存在：" + id);
+        }
+        notice.setTitle(title.trim());
+        notice.setContent(content == null ? "" : content.trim());
+        notice.setLevel("warn".equalsIgnoreCase(level) ? "warn" : "info");
+        noticeMapper.updateById(notice);
+        return notice;
+    }
+
+    public void deleteNotice(Long id) {
+        SysNotice notice = id == null ? null : noticeMapper.selectById(id);
+        if (notice == null) {
+            throw new BusinessException("公告不存在：" + id);
+        }
+        noticeMapper.deleteById(id);
+    }
 }

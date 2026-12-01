@@ -263,10 +263,28 @@ public class AdminController {
                 UserContext.username()));
     }
 
+    /** 编辑公告：只改内容，不改变发布状态 */
+    @PutMapping("/notices/{id}")
+    public Result<SysNotice> updateNotice(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        accessService.requireAdmin();
+        return Result.success(platformService.updateNotice(
+                id,
+                body == null ? null : body.get("title"),
+                body == null ? null : body.get("content"),
+                body == null ? null : body.get("level")));
+    }
+
     @PostMapping("/notices/{id}/toggle")
     public Result<Void> toggleNotice(@PathVariable Long id) {
         accessService.requireAdmin();
         platformService.toggleNotice(id);
+        return Result.success();
+    }
+
+    @DeleteMapping("/notices/{id}")
+    public Result<Void> deleteNotice(@PathVariable Long id) {
+        accessService.requireAdmin();
+        platformService.deleteNotice(id);
         return Result.success();
     }
 
