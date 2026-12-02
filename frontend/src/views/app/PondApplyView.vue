@@ -8,6 +8,7 @@ import type { PondApply } from '@/api/types'
 import { dateTime } from '@/utils/format'
 import AppIcon from '@/components/base/AppIcon.vue'
 import RegionPicker from '@/components/base/RegionPicker.vue'
+import ApplyDetailDrawer from '@/components/base/ApplyDetailDrawer.vue'
 
 const pondStore = usePondStore()
 const ui = useUiStore()
@@ -16,6 +17,7 @@ const { activePond } = storeToRefs(pondStore)
 const submitting = ref(false)
 const disposing = ref(false)
 const applies = ref<PondApply[]>([])
+const selectedApply = ref<PondApply | null>(null)
 const disposeReason = ref('')
 
 const form = reactive({
@@ -213,7 +215,13 @@ onMounted(loadMine)
         <div class="card-body flush">
           <div v-if="!applies.length" class="empty">还没有提交过申请</div>
           <ul v-else class="apply-list">
-            <li v-for="item in applies" :key="item.id">
+            <li
+              v-for="item in applies"
+              :key="item.id"
+              class="apply-row"
+              title="点击查看申请详情"
+              @click="selectedApply = item"
+            >
               <div class="row between">
                 <strong>{{ item.pondName || `鱼塘 #${item.pondId}` }}</strong>
                 <span
@@ -248,9 +256,19 @@ onMounted(loadMine)
       </section>
     </div>
   </div>
+
+  <ApplyDetailDrawer :apply="selectedApply" @close="selectedApply = null" />
 </template>
 
 <style scoped>
+.apply-row {
+  cursor: pointer;
+}
+
+.apply-row:hover {
+  background: var(--surface-2, #f6fafb);
+}
+
 .split {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);

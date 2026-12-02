@@ -25,6 +25,7 @@ withDefaults(
       <i class="corner br" />
       <span class="panel-title">{{ title }}</span>
       <span v-if="sub" class="panel-sub">{{ sub }}</span>
+      <span class="panel-actions"><slot name="actions" /></span>
       <span v-if="badge !== ''" class="panel-badge">{{ badge }}</span>
     </header>
     <div class="panel-body" :class="{ 'is-flush': flush }">
@@ -77,6 +78,8 @@ withDefaults(
 }
 
 .panel-title {
+  flex: none;
+  white-space: nowrap;
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -88,6 +91,16 @@ withDefaults(
   font-size: 11px;
   color: rgba(126, 166, 200, 0.72);
   letter-spacing: 0.04em;
+}
+
+.panel-actions {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.panel-actions:empty {
+  display: none;
 }
 
 .panel-badge {

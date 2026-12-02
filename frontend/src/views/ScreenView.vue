@@ -26,6 +26,7 @@ const mapLevel = ref<'province' | 'city'>('province')
 const selectedCityCode = ref<string | null>(null)
 const selectedCountyCode = ref<string | null>(null)
 const hover = ref<{ stat: RegionStat; x: number; y: number } | null>(null)
+const trendPondId = ref<string | number>('all')
 
 let timer: number | null = null
 let clockTimer: number | null = null
@@ -41,9 +42,7 @@ const pendingApplications = computed(() => applications.value.filter((a) => a.st
 const pendingCreates = computed(() => pendingApplications.value.filter((a) => a.applyType === 'create'))
 const pendingDisposes = computed(() => pendingApplications.value.filter((a) => a.applyType === 'dispose'))
 const pendingAlerts = computed(() => alerts.value.filter((a) => a.status === 'pending'))
-const warningAlerts = computed(
-  () => pendingAlerts.value.filter((a) => a.level === 'warn' || a.level === 'urgent'),
-)
+const warningAlerts = computed(() => pendingAlerts.value)
 
 const selectedCode = computed(() => selectedCountyCode.value ?? selectedCityCode.value)
 const selectedCityName = computed(
@@ -61,9 +60,7 @@ const scopedPendingCreates = computed(() => pendingCreates.value.filter((a) => i
 const scopedPendingDisposes = computed(() => pendingDisposes.value.filter((a) => inScope(a.addressRegion)))
 const scopedAlerts = computed(() => alerts.value.filter((a) => inScope(pondAddress(a.pondId))))
 const scopedPendingAlerts = computed(() => scopedAlerts.value.filter((a) => a.status === 'pending'))
-const scopedWarningAlerts = computed(
-  () => scopedPendingAlerts.value.filter((a) => a.level === 'warn' || a.level === 'urgent'),
-)
+const scopedWarningAlerts = computed(() => scopedPendingAlerts.value)
 const scopedPondIds = computed(() => new Set(scopedApprovedPonds.value.map((pond) => pond.id)))
 const scopedCompare = computed(() => compare.value.filter((item) => scopedPondIds.value.has(item.pondId)))
 
@@ -152,20 +149,56 @@ const rankingMax = computed(() => Math.max(1, ...ranking.value.map((item) => ite
 
 const levelCounts = computed(() => {
   const counts = { urgent: 0, warn: 0, info: 0 }
-  scopedAlerts.value.forEach((alert) => {
+  scopedPendingAlerts.value.forEach((alert) => {
     if (alert.level in counts) counts[alert.level as keyof typeof counts] += 1
   })
   return counts
 })
-const riskTotal = computed(() => levelCounts.value.urgent + levelCounts.value.warn + levelCounts.value.info || 1)
+const riskTotal = computed(() => levelCounts.value.urgent + levelCounts.value.warn + levelCounts.value.info)
 const pondClock = computed(() => {
   const first = scopedCompare.value[0]?.realtime.pondTime
   return first ? clockTime(first) : '—'
 })
 
+const trendBase = computed(() => {
+  if (trendPondId.value !== 'all') {
+    return scopedCompare.value.find((item) => item.pondId === trendPondId.value)
+  }
+  return scopedCompare.value[0]
+})
+
+const trendPoints = computed(() => {
+  const list = scopedCompare.value
+  if (!list.length) return []
+
+  if (trendPondId.value !== 'all') {
+    return list.find((item) => item.pondId === trendPondId.value)?.realtime.history.map((p) => p.doValue) ?? []
+  }
+
+  const length = Math.max(...list.map((item) => item.realtime.history.length))
+  return Array.from({ length }, (_, index) => {
+    const values = list
+      .map((item) => item.realtime.history[index]?.doValue)
+      .filter((value): value is number => typeof value === 'number')
+    return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null
+  })
+})
+
+const trendName = computed(() => {
+  if (trendPondId.value !== 'all') {
+    return scopedCompare.value.find((item) => item.pondId === trendPondId.value)?.pondName ?? '单塘趋势'
+  }
+  return `全部鱼塘平均（${scopedCompare.value.length} 口）`
+})
+
+watch(scopedCompare, (list) => {
+  if (trendPondId.value !== 'all' && !list.some((item) => item.pondId === trendPondId.value)) {
+    trendPondId.value = 'all'
+  }
+})
+
 const trendOption = computed<EChartsOption>(() => {
-  const base = scopedCompare.value[0]?.realtime
-  const colors = ['#35d6ff', '#4d8dff', '#7ef0c8']
+  const base = trendBase.value?.realtime
   return {
     animationDuration: 300,
     grid: { left: 38, right: 12, top: 18, bottom: 22 },
@@ -194,28 +227,30 @@ const trendOption = computed<EChartsOption>(() => {
       axisLabel: { color: 'rgba(160,200,235,0.55)', fontSize: 10 },
       splitLine: { lineStyle: { color: 'rgba(120,180,230,0.1)' } },
     },
-    series: scopedCompare.value.slice(0, 3).map((item, index) => ({
-      name: item.pondName,
-      type: 'line',
-      smooth: 0.3,
-      showSymbol: false,
-      lineStyle: { width: 1.6, color: colors[index] },
-      itemStyle: { color: colors[index] },
-      areaStyle: {
-        color: {
-          type: 'linear',
-          x: 0,
-          y: 0,
-          x2: 0,
-          y2: 1,
-          colorStops: [
-            { offset: 0, color: 'rgba(53,214,255,0.26)' },
-            { offset: 1, color: 'rgba(53,214,255,0)' },
-          ],
-        },
-      },
-      data: item.realtime.history.map((p) => p.doValue),
-    })),
+    series: trendPoints.value.length
+      ? [{
+          name: trendName.value,
+          type: 'line' as const,
+          smooth: 0.3,
+          showSymbol: false,
+          lineStyle: { width: 1.8, color: '#35d6ff' },
+          itemStyle: { color: '#35d6ff' },
+          areaStyle: {
+            color: {
+              type: 'linear' as const,
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: [
+                { offset: 0, color: 'rgba(53,214,255,0.26)' },
+                { offset: 1, color: 'rgba(53,214,255,0)' },
+              ],
+            },
+          },
+          data: trendPoints.value,
+        }]
+      : [],
   }
 })
 
@@ -383,7 +418,7 @@ onBeforeUnmount(() => {
             <p class="tip-name">{{ hover.stat.name }}</p>
             <p class="tip-row"><i class="k k-cyan" />已获批<b>{{ hover.stat.approved }}</b> 口</p>
             <p class="tip-row"><i class="k k-amber" />待办事件<b>{{ hover.stat.pending }}</b> 条</p>
-            <p class="tip-row"><i class="k k-red" />预警事件<b>{{ hover.stat.warnings }}</b> 条</p>
+            <p class="tip-row"><i class="k k-red" />待处理预警<b>{{ hover.stat.warnings }}</b> 条</p>
           </div>
         </div>
 
@@ -397,7 +432,7 @@ onBeforeUnmount(() => {
             <span class="foot-value is-amber">{{ kpis.todo }}<em>条</em></span>
           </div>
           <div class="foot-cell">
-            <span class="foot-label">预警事件</span>
+            <span class="foot-label">待处理预警</span>
             <span class="foot-value is-red">{{ kpis.warnings }}<em>条</em></span>
           </div>
           <div class="foot-cell">
@@ -424,7 +459,7 @@ onBeforeUnmount(() => {
               <span><i class="k k-amber" />警告 {{ levelCounts.warn }}</span>
               <span><i class="k k-cyan" />提示 {{ levelCounts.info }}</span>
             </div>
-            <p class="risk-note">当前范围 {{ scopeLabel }} · 共 {{ riskTotal }} 条预警</p>
+            <p class="risk-note">当前范围 {{ scopeLabel }} · 待处理 {{ riskTotal }} 条预警</p>
           </div>
         </TechPanel>
 
@@ -440,7 +475,15 @@ onBeforeUnmount(() => {
           </ul>
         </TechPanel>
 
-        <TechPanel title="溶氧趋势" sub="DO TREND" class="grow">
+        <TechPanel title="溶氧趋势" :badge="`${scopedCompare.length}口`" class="grow">
+          <template #actions>
+            <select v-model="trendPondId" class="trend-select" aria-label="选择趋势鱼塘">
+              <option value="all">全部鱼塘</option>
+              <option v-for="pond in scopedCompare" :key="pond.pondId" :value="pond.pondId">
+                {{ pond.pondName }}
+              </option>
+            </select>
+          </template>
           <EChart :option="trendOption" height="100%" />
         </TechPanel>
       </aside>
@@ -624,6 +667,23 @@ onBeforeUnmount(() => {
 .ghost-btn:hover {
   color: #fff;
   border-color: rgba(53, 214, 255, 0.7);
+}
+
+.trend-select {
+  width: 96px;
+  height: 24px;
+  padding: 0 4px;
+  font-size: 10px;
+  color: #cfeaff;
+  background: rgba(10, 42, 72, 0.9);
+  border: 1px solid rgba(53, 214, 255, 0.28);
+  border-radius: 4px;
+  outline: none;
+}
+
+.trend-select option {
+  color: #d6ecff;
+  background: #0a2138;
 }
 
 .screen-body {

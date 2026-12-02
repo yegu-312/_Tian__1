@@ -7,6 +7,7 @@ import { alertApi } from '@/api/farm'
 import type { Alert, PageResult } from '@/api/types'
 import { alertTone, dateTime, num } from '@/utils/format'
 import AppIcon from '@/components/base/AppIcon.vue'
+import AlertDetailDrawer from '@/components/base/AlertDetailDrawer.vue'
 
 const pondStore = usePondStore()
 const ui = useUiStore()
@@ -19,6 +20,7 @@ const level = ref('')
 const status = ref('')
 const alertType = ref('')
 const data = ref<PageResult<Alert> | null>(null)
+const selectedAlert = ref<Alert | null>(null)
 
 const rows = computed(() => data.value?.records ?? [])
 const totalPages = computed(() => data.value?.pages ?? 0)
@@ -147,7 +149,13 @@ onMounted(load)
             </tr>
           </thead>
           <tbody>
-            <tr v-for="alert in rows" :key="alert.id">
+            <tr
+              v-for="alert in rows"
+              :key="alert.id"
+              class="row-link"
+              title="点击查看告警详情"
+              @click="selectedAlert = alert"
+            >
               <td><span class="pill" :data-tone="alertTone(alert.level)">{{ alert.levelDesc }}</span></td>
               <td>{{ alert.alertTypeDesc }}</td>
               <td style="max-width: 320px">{{ alert.message }}</td>
@@ -160,7 +168,7 @@ onMounted(load)
                 <div v-if="alert.ackBy" class="small muted">{{ alert.ackBy }}</div>
               </td>
               <td>
-                <button class="btn btn-sm" :disabled="alert.status !== 'pending'" @click="ack(alert)">
+                <button class="btn btn-sm" :disabled="alert.status !== 'pending'" @click.stop="ack(alert)">
                   确认
                 </button>
               </td>
@@ -181,9 +189,19 @@ onMounted(load)
       </div>
     </div>
   </section>
+
+  <AlertDetailDrawer :alert="selectedAlert" @close="selectedAlert = null" />
 </template>
 
 <style scoped>
+.row-link {
+  cursor: pointer;
+}
+
+.row-link:hover {
+  background: var(--surface-2, #f6fafb);
+}
+
 .pager {
   display: flex;
   align-items: center;

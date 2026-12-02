@@ -6,6 +6,7 @@ import { computed, ref, watch } from 'vue'
 import { adminApi } from '@/api/admin'
 import type { AdminPondDetail, PondApply } from '@/api/types'
 import { dateTime, num } from '@/utils/format'
+import { pondLifecycleLabel } from '@/utils/pondLifecycle'
 import AppIcon from '@/components/base/AppIcon.vue'
 
 const props = defineProps<{
@@ -22,14 +23,6 @@ const error = ref('')
 
 // 建塘申请可能还没生成塘口（pondId 为空），此时只展示申请信息
 const open = computed(() => props.pondId !== null || Boolean(props.apply))
-
-const lifecycleText: Record<string, string> = {
-  draft: '审核中',
-  active: '在养',
-  dispose_pending: '弃置审核中',
-  closed: '已弃置',
-  rejected: '已驳回',
-}
 
 function close() {
   emit('update:pondId', null)
@@ -63,7 +56,7 @@ watch(() => props.pondId, load, { immediate: true })
           <div class="grow">
             <div class="sheet-title">
               {{ detail?.pondName || apply?.pondName || (loading ? '加载中…' : '塘口详情') }}
-              <span v-if="detail" class="tag">{{ lifecycleText[detail.lifecycle || ''] || detail.lifecycle }}</span>
+              <span v-if="detail" class="tag">{{ pondLifecycleLabel(detail.lifecycle) }}</span>
             </div>
             <div class="sheet-sub">
               <template v-if="detail">

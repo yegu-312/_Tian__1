@@ -5,6 +5,7 @@ import { adminApi } from '@/api/admin'
 import type { Alert, PageResult } from '@/api/types'
 import { alertTone, dateTime, num } from '@/utils/format'
 import RegionFilter from '@/components/admin/RegionFilter.vue'
+import AlertDetailDrawer from '@/components/base/AlertDetailDrawer.vue'
 
 const ui = useUiStore()
 const loading = ref(false)
@@ -16,6 +17,7 @@ const keyword = ref('')
 const city = ref('')
 const county = ref('')
 const data = ref<PageResult<Alert> | null>(null)
+const selectedAlert = ref<Alert | null>(null)
 
 const rows = computed(() => data.value?.records ?? [])
 const total = computed(() => data.value?.total ?? 0)
@@ -126,7 +128,13 @@ onMounted(load)
             </tr>
           </thead>
           <tbody>
-            <tr v-for="alert in rows" :key="alert.id">
+            <tr
+              v-for="alert in rows"
+              :key="alert.id"
+              class="row-link"
+              title="点击查看告警详情"
+              @click="selectedAlert = alert"
+            >
               <td>
                 <span class="pill" :data-tone="alertTone(alert.level)">
                   {{ alert.levelDesc }}
@@ -148,7 +156,7 @@ onMounted(load)
                 </span>
               </td>
               <td>
-                <button class="btn btn-sm" :disabled="alert.status !== 'pending'" @click="ack(alert)">确认</button>
+                <button class="btn btn-sm" :disabled="alert.status !== 'pending'" @click.stop="ack(alert)">确认</button>
               </td>
             </tr>
             <tr v-if="!rows.length">
@@ -170,9 +178,19 @@ onMounted(load)
       </div>
     </div>
   </section>
+
+  <AlertDetailDrawer :alert="selectedAlert" @close="selectedAlert = null" />
 </template>
 
 <style scoped>
+.row-link {
+  cursor: pointer;
+}
+
+.row-link:hover {
+  background: var(--surface-2, #f6fafb);
+}
+
 .filter-toolbar {
   flex-wrap: wrap;
 }

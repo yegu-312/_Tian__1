@@ -78,7 +78,27 @@ public class AlertServiceImpl extends ServiceImpl<AlertMapper, Alert>implements 
         Page<Alert> page = page(new Page<>(dto.getPage(), dto.getSize()), wrapper);
 
         List<AlertVO> vos = page.getRecords().stream().map(AlertVO::from).toList();
+        enrichPonds(vos);
         return PageResult.of(page,vos);
+    }
+
+    /** 客户端和管理端共用：补鱼塘名和地区，避免详情只能显示 #pondId */
+    private void enrichPonds(List<AlertVO> alerts) {
+        if (alerts.isEmpty()) return;
+        List<Long> pondIds = alerts.stream().map(AlertVO::getPondId).distinct().toList();
+        java.util.Map<Long, com.example.fished.entity.PondConfig> ponds = pondConfigMapper
+                .selectBatchIds(pondIds)
+                .stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        com.example.fished.entity.PondConfig::getId, pond -> pond));
+        for (AlertVO alert : alerts) {
+            com.example.fished.entity.PondConfig pond = ponds.get(alert.getPondId());
+            if (pond == null) continue;
+            alert.setPondName(pond.getPondName());
+            alert.setAddressRegion(pond.getAddressRegion());
+            alert.setAddressCity(pond.getAddressCity());
+            alert.setAddressCounty(pond.getAddressCounty());
+        }
     }
     /** 当前用户名下的塘口 ID；没有塘口时返回一个不存在的 ID，避免查全表 */
     private java.util.List<Long> myPondIds() {

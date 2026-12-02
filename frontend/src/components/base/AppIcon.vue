@@ -19,6 +19,8 @@ const paths: Record<string, string> = {
   rewind: 'M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v4l3 2',
   chart: 'M4 19h16M7 16V9M12 16V5M17 16v-5',
   droplet: 'M12 3s6 6.2 6 10a6 6 0 0 1-12 0c0-3.8 6-10 6-10Z',
+  thermometer: 'M10 14.8V5a2 2 0 1 1 4 0v9.8a4.5 4.5 0 1 1-4 0ZM12 9v7',
+  flask: 'M9 3h6M10 3v6l-4.5 8.2A2 2 0 0 0 7.3 20h9.4a2 2 0 0 0 1.8-2.8L14 9V3M8 15h8',
   bell: 'M6 10a6 6 0 0 1 12 0c0 3 .8 4.8 2 6H4c1.2-1.2 2-3 2-6ZM9.5 19a2.6 2.6 0 0 0 5 0',
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   sliders: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 7a2 2 0 1 0 0-.1M8 17a2 2 0 1 0 0-.1',
