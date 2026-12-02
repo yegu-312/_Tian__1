@@ -398,10 +398,20 @@ SET @su_demo_ddl = IF(@su_demo = 0,
     'SELECT 1');
 PREPARE su5 FROM @su_demo_ddl; EXECUTE su5; DEALLOCATE PREPARE su5;
 
--- 存量账号补占位实名，避免升级后被拦在认证页（管理员不参与）
-UPDATE sys_user
-SET real_name = COALESCE(NULLIF(real_name, ''), display_name, username),
-    id_card = COALESCE(id_card, '360121199001010001'),
-    phone = COALESCE(phone, '13900000001'),
-    verified_at = COALESCE(verified_at, NOW())
-WHERE role <> 'admin' AND verified_at IS NULL;
+-- 存量账号补占位实名，只执行一次，避免后续新注册用户被自动“实名”
+SET @real_name_backfill_done = (
+    SELECT COUNT(*) FROM sys_config WHERE config_key = 'migration.real_name_backfill'
+);
+SET @real_name_backfill_sql = IF(@real_name_backfill_done = 0,
+    'UPDATE sys_user
+     SET real_name = COALESCE(NULLIF(real_name, ''''), display_name, username),
+         id_card = COALESCE(id_card, ''360121199001010001''),
+         phone = COALESCE(phone, ''13900000001''),
+         verified_at = COALESCE(verified_at, NOW())
+     WHERE role <> ''admin'' AND verified_at IS NULL',
+    'SELECT 1');
+PREPARE su6 FROM @real_name_backfill_sql; EXECUTE su6; DEALLOCATE PREPARE su6;
+
+INSERT INTO sys_config (config_key, config_value, remark)
+SELECT 'migration.real_name_backfill', '1', '存量账号实名占位已执行'
+WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE config_key = 'migration.real_name_backfill');
