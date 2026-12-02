@@ -1,7 +1,9 @@
 package com.example.fished.config;
 
 import com.example.fished.common.PasswordHasher;
+import com.example.fished.entity.PondConfig;
 import com.example.fished.entity.SysUser;
+import com.example.fished.mapper.PondConfigMapper;
 import com.example.fished.mapper.SysUserMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,6 +21,7 @@ import org.springframework.util.StringUtils;
 public class AuthUserBootstrap implements ApplicationRunner {
 
     private final SysUserMapper sysUserMapper;
+    private final PondConfigMapper pondConfigMapper;
 
     @Value("${app.auth.default-username:admin}")
     private String defaultUsername;
@@ -33,8 +36,9 @@ public class AuthUserBootstrap implements ApplicationRunner {
     @Value("${app.auth.force-admin-password:}")
     private String forceAdminPassword;
 
-    public AuthUserBootstrap(SysUserMapper sysUserMapper) {
+    public AuthUserBootstrap(SysUserMapper sysUserMapper, PondConfigMapper pondConfigMapper) {
         this.sysUserMapper = sysUserMapper;
+        this.pondConfigMapper = pondConfigMapper;
     }
 
     @Override
@@ -88,6 +92,13 @@ public class AuthUserBootstrap implements ApplicationRunner {
     /**
      * 演示用养殖户账号：只在没有任何养殖户时创建一次，
      * 用于演示“用户端提交申请 → 管理端审批”的完整链路。
+     *
+     * <p>新环境首次启动必须让这个账号“开箱可用”：</p>
+     * <ul>
+     *   <li>预置实名信息：否则实名门槛会把所有接口拦成 403，界面一片空白；</li>
+     *   <li>把无主的默认塘口归到它名下：否则登录后看不到任何塘口。</li>
+     * </ul>
+     * 两种情况都只在“首次创建”时处理，不会动已有环境的数据。
      */
     private void ensureDemoFarmer() {
         Long farmers = sysUserMapper.selectCount(
@@ -104,7 +115,30 @@ public class AuthUserBootstrap implements ApplicationRunner {
         farmer.setDisplayName("养殖户·张建国");
         farmer.setRole("farmer");
         farmer.setEnabled(1);
+        // 演示账号预置实名，避免新环境登录后处处 403「请先完成实名认证」
+        farmer.setRealName("张建国");
+        farmer.setIdCard("360121199001010001");
+        farmer.setPhone("13900000001");
+        farmer.setVerifiedAt(java.time.LocalDateTime.now());
+        farmer.setIsDemo(0);
         sysUserMapper.insert(farmer);
-        log.info("已创建演示养殖户账号：farmer / 123456");
+        log.info("已创建演示养殖户账号：farmer / 123456（已预置实名）");
+
+        claimOrphanPonds(farmer.getId());
+    }
+
+    /** 把 owner_id 为空的塘口（启动时自动建的“一号塘”等）归给演示账号，让新环境开箱即有数据 */
+    private void claimOrphanPonds(Long farmerId) {
+        if (farmerId == null) {
+            return;
+        }
+        int claimed = pondConfigMapper.update(null,
+                new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<PondConfig>()
+                        .isNull(PondConfig::getOwnerId)
+                        .set(PondConfig::getOwnerId, farmerId)
+                        .set(PondConfig::getUpdateTime, java.time.LocalDateTime.now()));
+        if (claimed > 0) {
+            log.info("已把 {} 个无主塘口归到演示养殖户 farmer 名下", claimed);
+        }
     }
 }

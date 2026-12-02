@@ -207,6 +207,16 @@ public class SimulationEngine {
         lock.lock();
         try{
             history.preload(points);
+            // 接着历史最后一个点继续跑：否则重启后溶氧会跳回初始值 6.0，曲线上出现断崖
+            if(!points.isEmpty()){
+                DoPoint last=points.get(points.size()-1);
+                state.setDoValue(last.doValue());
+                state.setTemperature(last.temperature());
+                state.setPhValue(last.ph());
+                state.setAmmonia(last.ammonia());
+                state.setAeratorOn(last.aeratorOn());
+                snapshot=buildSnapshot();
+            }
         }finally{
             lock.unlock();
         }

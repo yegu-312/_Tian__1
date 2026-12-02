@@ -13,6 +13,130 @@ CREATE TABLE IF NOT EXISTS sys_user (
     UNIQUE KEY uk_sys_user_username (username)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '系统登录用户';
 
+-- ---------------------------------------------------------------------------
+-- 以下 7 张表原先只存在于开发库中，schema.sql 未声明，导致新环境部署缺表、启动失败。
+-- 现补全为幂等建表（IF NOT EXISTS），已有库执行无副作用。
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS `pond_config` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    `pond_name` varchar(64) COLLATE utf8mb4_general_ci NOT NULL DEFAULT '一号塘',
+    `temperature_mode` varchar(16) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'diurnal',
+    `base_temperature` decimal(5,2) NOT NULL DEFAULT '25.00',
+    `daily_amplitude` decimal(5,2) NOT NULL DEFAULT '2.00',
+    `do_min` decimal(5,2) NOT NULL DEFAULT '3.00',
+    `do_max` decimal(5,2) NOT NULL DEFAULT '12.00',
+    `produce_coefficient` decimal(6,3) NOT NULL DEFAULT '0.600',
+    `consume_coefficient` decimal(6,3) NOT NULL DEFAULT '0.090',
+    `aerator_rate` decimal(6,3) NOT NULL DEFAULT '1.200',
+    `aerator_power_kw` decimal(6,2) NOT NULL DEFAULT '1.50' COMMENT '增氧机额定功率(kW)',
+    `create_time` datetime DEFAULT NULL,
+    `update_time` datetime DEFAULT NULL,
+    `is_deleted` tinyint NOT NULL DEFAULT '0',
+    `address_region` varchar(64) COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '地址（省市区）',
+    `address_detail` varchar(128) COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '详细地址',
+    `area_mu` decimal(8,2) DEFAULT NULL COMMENT '水面面积（亩）',
+    `avg_depth` decimal(5,2) DEFAULT NULL COMMENT '平均水深（米）',
+    `culture_mode` varchar(16) COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '养殖模式：土塘/高位池/工厂化/网箱',
+    `water_source` varchar(16) COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '水源：河水/水库/井水/自来水/混合',
+    `manager` varchar(32) COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '责任人',
+    `species` varchar(32) COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '养殖品种',
+    `fry_source` varchar(64) COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '苗种来源',
+    `fry_count` int DEFAULT NULL COMMENT '放养数量（尾）',
+    `stocking_date` date DEFAULT NULL COMMENT '放养日期',
+    `status` varchar(12) COLLATE utf8mb4_general_ci DEFAULT '在养' COMMENT '状态：在养/停养',
+    `owner_id` bigint DEFAULT NULL COMMENT '归属用户 sys_user.id',
+    `lifecycle` varchar(16) COLLATE utf8mb4_general_ci DEFAULT 'active' COMMENT 'draft/active/dispose_pending/rejected/closed',
+    `address_city` varchar(32) COLLATE utf8mb4_general_ci DEFAULT NULL,
+    `address_county` varchar(32) COLLATE utf8mb4_general_ci DEFAULT NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_pond_region` (`address_city`,`address_county`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `sim_setting` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    `pond_id` bigint NOT NULL DEFAULT '1',
+    `safety_veto_enabled` tinyint NOT NULL DEFAULT '1',
+    `step_seconds` int NOT NULL DEFAULT '60',
+    `sample_interval_sec` int NOT NULL DEFAULT '60',
+    `create_time` datetime DEFAULT NULL,
+    `update_time` datetime DEFAULT NULL,
+    `is_deleted` tinyint NOT NULL DEFAULT '0',
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `aerator_strategy` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    `pond_id` bigint NOT NULL DEFAULT '1',
+    `mode` varchar(16) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'auto',
+    `on_threshold` decimal(5,2) NOT NULL DEFAULT '4.00',
+    `off_threshold` decimal(5,2) NOT NULL DEFAULT '6.00',
+    `safety_floor` decimal(5,2) NOT NULL DEFAULT '2.50',
+    `predict_minutes` int NOT NULL DEFAULT '0',
+    `manual_on` tinyint NOT NULL DEFAULT '0',
+    `create_time` datetime DEFAULT NULL,
+    `update_time` datetime DEFAULT NULL,
+    `is_deleted` tinyint NOT NULL DEFAULT '0',
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `alert` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    `pond_id` bigint NOT NULL DEFAULT '1',
+    `alert_type` varchar(32) COLLATE utf8mb4_general_ci NOT NULL,
+    `level` varchar(16) COLLATE utf8mb4_general_ci NOT NULL,
+    `status` varchar(16) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'pending',
+    `message` varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL,
+    `do_value` decimal(5,2) DEFAULT NULL,
+    `pond_time` datetime DEFAULT NULL,
+    `ack_time` datetime DEFAULT NULL,
+    `ack_by` varchar(64) COLLATE utf8mb4_general_ci DEFAULT NULL,
+    `create_time` datetime DEFAULT NULL,
+    `update_time` datetime DEFAULT NULL,
+    `is_deleted` tinyint NOT NULL DEFAULT '0',
+    PRIMARY KEY (`id`),
+    KEY `idx_status_level` (`status`,`level`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `aerator_log` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    `pond_id` bigint NOT NULL DEFAULT '1',
+    `action` varchar(8) COLLATE utf8mb4_general_ci NOT NULL,
+    `trigger_reason` varchar(128) COLLATE utf8mb4_general_ci DEFAULT NULL,
+    `do_value` decimal(5,2) DEFAULT NULL,
+    `pond_time` datetime DEFAULT NULL,
+    `operator` varchar(64) COLLATE utf8mb4_general_ci DEFAULT NULL,
+    `create_time` datetime DEFAULT NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_pond_time` (`pond_id`,`pond_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `electricity_price` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    `pond_id` bigint NOT NULL DEFAULT '1',
+    `period_type` varchar(16) COLLATE utf8mb4_general_ci NOT NULL,
+    `start_hour` int NOT NULL,
+    `end_hour` int NOT NULL,
+    `price` decimal(6,3) NOT NULL,
+    `create_time` datetime DEFAULT NULL,
+    `update_time` datetime DEFAULT NULL,
+    `is_deleted` tinyint NOT NULL DEFAULT '0',
+    PRIMARY KEY (`id`),
+    KEY `idx_pond` (`pond_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `operation_log` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    `module` varchar(32) COLLATE utf8mb4_general_ci DEFAULT NULL,
+    `action` varchar(32) COLLATE utf8mb4_general_ci DEFAULT NULL,
+    `detail` varchar(512) COLLATE utf8mb4_general_ci DEFAULT NULL,
+    `operator` varchar(64) COLLATE utf8mb4_general_ci DEFAULT NULL,
+    `pond_time` datetime DEFAULT NULL,
+    `create_time` datetime DEFAULT NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_create_time` (`create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 -- pond_config 增加增氧机额定功率。已有库需要补列；新库由调用方建表时一并包含。
 -- MySQL 8 不支持 ADD COLUMN IF NOT EXISTS，这里是幂等的条件 DDL。
 SET @pond_config_exists = (
