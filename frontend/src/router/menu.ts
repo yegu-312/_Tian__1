@@ -16,7 +16,8 @@ export const farmMenu: MenuGroup[] = [
       { path: '/overview', label: '实时监控', icon: 'gauge' },
       { path: '/water', label: '水质检测', icon: 'droplet' },
       { path: '/metric-do', label: '指标分析', icon: 'chart' },
-      { path: '/history', label: '历史记录', icon: 'rewind' },
+      { path: '/alerts', label: '告警中心', icon: 'bell' },
+      { path: '/logs', label: '操作日志', icon: 'list' },
     ],
   },
   {
@@ -37,11 +38,7 @@ export const farmMenu: MenuGroup[] = [
   },
   {
     title: '运维',
-    items: [
-      { path: '/alerts', label: '告警中心', icon: 'bell' },
-      { path: '/logs', label: '系统日志', icon: 'list' },
-      { path: '/settings', label: '系统设置', icon: 'sliders' },
-    ],
+    items: [{ path: '/settings', label: '系统设置', icon: 'sliders' }],
   },
 ]
 

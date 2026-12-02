@@ -8,6 +8,8 @@ public final class PhGuard {
 
     public static final double COMFORT_MIN = 6.5;
     public static final double COMFORT_MAX = 8.5;
+    /** 回差：回到区间内 0.1 才认为恢复，避免临界值反复告警 */
+    public static final double HYSTERESIS = 0.1;
 
     private PhGuard() {
     }
@@ -30,4 +32,21 @@ public final class PhGuard {
             default -> "适宜";
         };
     }
+
+    public static boolean isHigh(double ph) {
+        return ph > COMFORT_MAX;
+    }
+
+    public static boolean isLow(double ph) {
+        return ph < COMFORT_MIN;
+    }
+
+    public static boolean highRecovered(double ph) {
+        return ph <= COMFORT_MAX - HYSTERESIS;
+    }
+
+    public static boolean lowRecovered(double ph) {
+        return ph >= COMFORT_MIN + HYSTERESIS;
+    }
 }
+

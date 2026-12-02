@@ -107,10 +107,12 @@ public class PondApplyServiceImpl implements PondApplyService {
     }
 
     @Override
-    public Long applyDelete(Long pondId, String reason, String operator) {
+    public Long applyDelete(Long pondId, String reason, String idCard, String operator) {
         if (reason == null || reason.trim().isEmpty()) {
             throw new BusinessException("请填写删除原因");
         }
+        // 删除不可逆，先做一次身份核验：与账号实名信息比对
+        verifyIdentity(idCard);
         PondConfig config = accessService.requireVisible(pondId);
         if (!"active".equals(config.getLifecycle())) {
             throw new BusinessException("只有正常在养的塘口才能申请删除");
@@ -302,6 +304,33 @@ public class PondApplyServiceImpl implements PondApplyService {
             throw new BusinessException("该申请已处理过，无需重复操作");
         }
         return apply;
+    }
+
+    /**
+     * 身份核验：删除申请前必须确认是本人操作。
+     * 支持完整 18 位身份证号，或后 6 位（便于输入），与 sys_user 里实名信息比对。
+     */
+    private void verifyIdentity(String idCard) {
+        if (idCard == null || idCard.trim().isEmpty()) {
+            throw new BusinessException("请输入身份证号进行身份核验");
+        }
+        SysUser user = sysUserMapper.selectOne(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getUsername, UserContext.username())
+                .last("limit 1"));
+        if (user == null) {
+            throw new BusinessException("账号状态异常，请重新登录");
+        }
+        String stored = user.getIdCard();
+        if (stored == null || stored.trim().isEmpty()) {
+            throw new BusinessException("账号未完成实名认证，无法申请删除");
+        }
+        String input = idCard.trim().toUpperCase();
+        String target = stored.trim().toUpperCase();
+        boolean matched = input.equals(target)
+                || (input.length() == 6 && target.endsWith(input));
+        if (!matched) {
+            throw new BusinessException("身份信息不匹配，请填写与实名认证一致的身份证号");
+        }
     }
 
     private PondApply newApply(Long pondId, ApplyTypeEnum type, String reason, String operator) {

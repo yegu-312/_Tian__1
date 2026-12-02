@@ -23,6 +23,10 @@ public class PondState {
     /** 水温辅助告警的进行中标记；不影响增氧决策。 */
     private boolean temperatureHighAlertActive;
     private boolean temperatureLowAlertActive;
+    /** pH 越界与氨氮偏高的进行中标记（辅助指标，不参与增氧决策） */
+    private boolean phHighAlertActive;
+    private boolean phLowAlertActive;
+    private boolean ammoniaAlertActive;
 
     public PondState(LocalDateTime pondTime,double doValue, double temperature){
         reset(pondTime,doValue,temperature);
@@ -45,6 +49,9 @@ public class PondState {
         this.safetyAlertActive = false;
         this.temperatureHighAlertActive = false;
         this.temperatureLowAlertActive = false;
+        this.phHighAlertActive = false;
+        this.phLowAlertActive = false;
+        this.ammoniaAlertActive = false;
         this.aeratorOn = false;
     }
 }

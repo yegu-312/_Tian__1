@@ -1,6 +1,7 @@
 import { http } from './client'
 import type {
   AdminPond,
+  AdminPondDetail,
   AdminSettings,
   AdminStats,
   AdminUser,
@@ -36,7 +37,7 @@ export const adminApi = {
     lifecycle?: string
     status?: string
   } = {}) => http.get<PageResult<AdminPond>>('/admin/ponds', { params }),
-  pond: (id: number) => http.get<Record<string, unknown>>(`/admin/ponds/${id}`),
+  pond: (id: number) => http.get<AdminPondDetail>(`/admin/ponds/${id}`),
 
   settings: () => http.get<AdminSettings>('/admin/settings'),
   updateSettings: (payload: AdminSettings) => http.put<AdminSettings>('/admin/settings', payload),

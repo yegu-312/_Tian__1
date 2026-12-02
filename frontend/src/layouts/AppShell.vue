@@ -12,6 +12,7 @@ import AppIcon from '@/components/base/AppIcon.vue'
 import NoPondState from '@/components/base/NoPondState.vue'
 import ProfileDrawer from '@/components/base/ProfileDrawer.vue'
 import AgentFab from '@/components/base/AgentFab.vue'
+import WeatherChip from '@/components/base/WeatherChip.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -32,9 +33,41 @@ const sub = computed(() => (route.meta.sub as string) ?? '')
 const initial = computed(() => (auth.displayName || 'A').slice(0, 1).toUpperCase())
 const roleLabel = computed(() => (auth.isAdmin ? '平台管理员' : '养殖户'))
 const pondClock = computed(() => (live.value ? clockTime(live.value.pondTime) : '—'))
-const notice = computed(() => ui.notices[0] ?? null)
-const noticeClosed = ref(false)
 const profileOpen = ref(false)
+
+/* ---------------- 公告轮播 ----------------
+ * 多条公告自动轮播；鼠标悬停暂停，可左右切换或单条关闭（关闭只影响本次会话）。 */
+const dismissedNotices = ref<number[]>([])
+const noticeList = computed(() => ui.notices.filter((item) => !dismissedNotices.value.includes(item.id)))
+const noticeIndex = ref(0)
+const noticePaused = ref(false)
+const currentNotice = computed(
+  () => noticeList.value[Math.min(noticeIndex.value, noticeList.value.length - 1)] ?? null,
+)
+
+function nextNotice() {
+  const total = noticeList.value.length
+  if (total > 1) noticeIndex.value = (noticeIndex.value + 1) % total
+}
+
+function prevNotice() {
+  const total = noticeList.value.length
+  if (total > 1) noticeIndex.value = (noticeIndex.value - 1 + total) % total
+}
+
+function closeNotice() {
+  const current = currentNotice.value
+  if (!current) return
+  dismissedNotices.value = [...dismissedNotices.value, current.id]
+  noticeIndex.value = 0
+}
+
+watch(noticeList, (list) => {
+  if (noticeIndex.value >= list.length) noticeIndex.value = 0
+})
+
+let noticeTimer: number | undefined
+let alertTimer: number | undefined
 
 /** 依赖"当前塘口"的页面；没有可用塘口时统一显示空状态 */
 const needsPond = computed(() => route.meta.needsPond === true)
@@ -64,6 +97,11 @@ function toggleGroup(title: string) {
   }
 }
 
+/** 有未确认告警时，「告警中心」整行标红 */
+function isAlertItem(path: string) {
+  return path === '/alerts' && ui.pendingAlerts > 0
+}
+
 function activate(path: string) {
   router.push(path)
   ui.toggleSidebar(false)
@@ -87,10 +125,20 @@ function toggleSidebar() {
 
 onMounted(async () => {
   await Promise.all([pondStore.load(), ui.loadNotices()])
+  noticeTimer = window.setInterval(() => {
+    if (!noticePaused.value) nextNotice()
+  }, 6000)
+
+  await ui.loadPendingAlerts()
+  alertTimer = window.setInterval(() => ui.loadPendingAlerts(), 30000)
   if (isFarmArea.value) realtime.start(activeId.value)
 })
 
-onBeforeUnmount(() => realtime.stop())
+onBeforeUnmount(() => {
+  realtime.stop()
+  if (noticeTimer) window.clearInterval(noticeTimer)
+  if (alertTimer) window.clearInterval(alertTimer)
+})
 
 watch(
   () => route.path,
@@ -116,7 +164,7 @@ watch(
   <div class="shell">
     <aside class="sidebar" :class="{ 'is-open': ui.sidebarOpen }">
       <div class="brand">
-        <div class="brand-mark"><AppIcon name="waves" :size="18" /></div>
+        <img class="brand-mark" src="/assets/aquaguard-mark.svg" alt="AquaGuard" />
         <div>
           <div class="brand-name">AquaGuard</div>
           <div class="brand-sub">鱼塘溶氧管理</div>
@@ -144,11 +192,12 @@ watch(
               v-for="item in group.items"
               :key="item.path"
               class="nav-link"
-              :class="{ 'is-active': route.path === item.path }"
+              :class="{ 'is-active': route.path === item.path, 'is-alert': isAlertItem(item.path) }"
               @click="activate(item.path)"
             >
               <AppIcon :name="item.icon" />
               <span>{{ item.label }}</span>
+              <span v-if="isAlertItem(item.path)" class="nav-badge">{{ ui.pendingAlerts > 99 ? '99+' : ui.pendingAlerts }}</span>
             </a>
           </div>
         </div>
@@ -168,8 +217,6 @@ watch(
         </button>
       </div>
 
-      <ProfileDrawer v-model="profileOpen" />
-      <AgentFab v-if="!auth.isAdmin" />
     </aside>
 
     <div v-if="ui.sidebarOpen" class="sidebar-mask" @click="ui.toggleSidebar(false)" />
@@ -190,6 +237,8 @@ watch(
         </div>
 
         <div class="grow" />
+
+        <WeatherChip v-if="isFarmArea" :pond-id="activeId" />
 
         <div v-if="isFarmArea" class="row small muted hide-sm">
           <span class="pill" :data-tone="online ? 'success' : 'danger'">
@@ -213,11 +262,35 @@ watch(
         </button>
       </header>
 
-      <div v-if="notice && !noticeClosed" class="notice" :data-tone="notice.level">
+      <div
+        v-if="currentNotice"
+        class="notice"
+        :data-tone="currentNotice.level"
+        @mouseenter="noticePaused = true"
+        @mouseleave="noticePaused = false"
+      >
         <AppIcon name="megaphone" :size="14" />
-        <strong>{{ notice.title }}</strong>
-        <span class="truncate grow">{{ notice.content }}</span>
-        <button class="btn btn-ghost btn-sm" @click="noticeClosed = true">
+        <strong>{{ currentNotice.title }}</strong>
+        <span :key="currentNotice.id" class="truncate grow notice-text">{{ currentNotice.content }}</span>
+
+        <div v-if="noticeList.length > 1" class="notice-nav">
+          <button class="notice-arrow" title="上一条" @click="prevNotice">
+            <AppIcon name="chevron" class="flip" :size="12" />
+          </button>
+          <span class="notice-dots">
+            <i
+              v-for="(item, index) in noticeList"
+              :key="item.id"
+              :class="{ 'is-active': index === noticeIndex }"
+              @click="noticeIndex = index"
+            />
+          </span>
+          <button class="notice-arrow" title="下一条" @click="nextNotice">
+            <AppIcon name="chevron" :size="12" />
+          </button>
+        </div>
+
+        <button class="btn btn-ghost btn-sm" title="关闭这条" @click="closeNotice">
           <AppIcon name="close" :size="13" />
         </button>
       </div>
@@ -239,6 +312,10 @@ watch(
         </router-view>
       </main>
     </div>
+
+    <!-- 固定层放在 shell 末尾：侧栏在窄屏有 transform，会把 fixed 子元素一起拽走 -->
+    <ProfileDrawer v-model="profileOpen" />
+    <AgentFab v-if="!auth.isAdmin" />
   </div>
 </template>
 
@@ -288,6 +365,74 @@ watch(
 .notice[data-tone='warn'] {
   background: var(--warning-soft);
   color: var(--warning);
+}
+
+/* 公告轮播：切条时淡入，右侧箭头 + 圆点 */
+.notice-text {
+  animation: notice-in 0.32s ease;
+}
+
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.notice-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.notice-arrow {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  opacity: 0.65;
+  cursor: pointer;
+  transition: opacity 0.15s, background 0.15s;
+}
+
+.notice-arrow:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.notice-arrow .flip {
+  transform: rotate(90deg);
+}
+
+.notice-dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.notice-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.32;
+  cursor: pointer;
+  transition: opacity 0.2s, width 0.2s;
+}
+
+.notice-dots i.is-active {
+  opacity: 1;
+  width: 14px;
+  border-radius: 3px;
 }
 
 .sidebar-mask {

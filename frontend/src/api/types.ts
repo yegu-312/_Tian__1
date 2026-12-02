@@ -492,3 +492,71 @@ export interface UserProfile {
   verified: boolean
   demo: boolean
 }
+
+
+/* ------------------------------------------------------------------ 天气 */
+export interface WeatherDay {
+  date: string
+  week: string
+  text: string
+  icon: string
+  max: number
+  min: number
+}
+
+export interface Weather {
+  city: string
+  text: string
+  icon: string
+  temperature: number
+  feelsLike: number
+  humidity: number
+  windSpeed: number
+  windDir: string
+  /** api = 在线天气服务；local = 在线取不到时的本地兜底 */
+  source: 'api' | 'local'
+  updatedAt: string
+  daily: WeatherDay[]
+}
+
+/** 管理端塘口详情：档案 + 运行状态 + 最近告警 */
+export interface AdminPondDetail {
+  id: number
+  pondName: string
+  ownerName: string | null
+  ownerUsername: string | null
+  addressRegion: string | null
+  addressDetail: string | null
+  areaMu: number | null
+  avgDepth: number | null
+  cultureMode: string | null
+  waterSource: string | null
+  species: string | null
+  fryCount: number | null
+  stockingDate: string | null
+  manager: string | null
+  lifecycle: string | null
+  status: string | null
+  runtime: {
+    doValue: number
+    ph: number
+    temperature: number
+    aeratorOn: boolean
+  } | null
+  alerts: Alert[]
+}
+
+/* ------------------------------------------------------------------ 换水处置 */
+export interface WaterMetrics {
+  doValue: number
+  ph: number
+  ammonia: number
+  temperature: number
+}
+
+export interface WaterActionVO {
+  pondId: number
+  percent: number
+  before: WaterMetrics
+  after: WaterMetrics
+}

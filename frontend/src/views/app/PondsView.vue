@@ -4,6 +4,8 @@ import { storeToRefs } from 'pinia'
 import { usePondStore } from '@/stores/pond'
 import { useUiStore } from '@/stores/ui'
 import { monitorApi, applyApi } from '@/api/farm'
+import { http } from '@/api/client'
+import type { UserProfile } from '@/api/types'
 import type { PondRealtime } from '@/api/types'
 import { buildDoOption } from '@/utils/charts'
 import { clockTime, doLevel, doTone, num } from '@/utils/format'
@@ -49,20 +51,66 @@ async function create() {
   }
 }
 
-async function remove(id: number, name: string) {
-  // 删除改为提交待审核：填理由 → 管理员审批通过后才真正删除
-  const reason = window.prompt(`确定删除「${name}」？请填写删除原因（提交后需管理员审批）：`)
-  if (reason === null) return
-  if (!reason.trim()) {
-    ui.warn('请填写删除原因')
+/* ---------------- 删除申请：理由 → 身份核验 → 提交管理端 ---------------- */
+const deleteTarget = ref<{ id: number; name: string } | null>(null)
+const deleteStep = ref<1 | 2>(1)
+const deleteReason = ref('')
+const deleteIdCard = ref('')
+const deleteBusy = ref(false)
+const deleteError = ref('')
+const idCardMasked = ref('')
+
+async function openDelete(id: number, name: string) {
+  deleteTarget.value = { id, name }
+  deleteStep.value = 1
+  deleteReason.value = ''
+  deleteIdCard.value = ''
+  deleteError.value = ''
+  deleteBusy.value = false
+  idCardMasked.value = ''
+  try {
+    const profile = await http.get<UserProfile>('/auth/profile')
+    idCardMasked.value = profile.idCardMasked ?? ''
+  } catch {
+    /* 拿不到脱敏号也不影响流程 */
+  }
+}
+
+function closeDelete() {
+  deleteTarget.value = null
+}
+
+function deleteNext() {
+  deleteError.value = ''
+  if (!deleteReason.value.trim()) {
+    deleteError.value = '请填写删除理由'
     return
   }
+  deleteStep.value = 2
+}
+
+async function deleteSubmit() {
+  if (!deleteTarget.value) return
+  deleteError.value = ''
+  const idCard = deleteIdCard.value.trim()
+  if (!idCard) {
+    deleteError.value = '请输入身份证号进行身份核验'
+    return
+  }
+  if (!/^\d{6}$/.test(idCard) && !/^\d{17}[\dXx]$/.test(idCard)) {
+    deleteError.value = '请输入完整 18 位身份证号，或后 6 位'
+    return
+  }
+  deleteBusy.value = true
   try {
-    await applyApi.applyDelete(id, reason.trim())
-    ui.success('删除申请已提交，等待管理员审批')
+    await applyApi.applyDelete(deleteTarget.value.id, deleteReason.value.trim(), idCard)
+    ui.success('身份核验通过，删除申请已提交管理端')
+    closeDelete()
     await pondStore.load()
   } catch (e) {
-    ui.error((e as Error).message)
+    deleteError.value = (e as Error).message
+  } finally {
+    deleteBusy.value = false
   }
 }
 
@@ -174,7 +222,7 @@ function levelOf(value: number) {
                     >
                       {{ compareId === pond.id ? '取消对比' : '对比' }}
                     </button>
-                    <button class="btn btn-sm btn-danger" @click="remove(pond.id, pond.pondName)">删除</button>
+                    <button class="btn btn-sm btn-danger" @click="openDelete(pond.id, pond.pondName)">删除</button>
                   </div>
                 </td>
               </tr>
@@ -210,9 +258,142 @@ function levelOf(value: number) {
     </section>
   </div>
   <PondProfileDrawer v-model:pondId="profilePondId" />
+
+  <!-- 删除申请：填理由 → 身份证核验 → 提交管理端 -->
+  <Teleport to="body">
+    <div v-if="deleteTarget" class="modal-mask" @click.self="closeDelete">
+      <div class="modal">
+        <div class="modal-head">
+          <div>
+            <div class="modal-title">申请删除「{{ deleteTarget.name }}」</div>
+            <div class="modal-sub">
+              第 {{ deleteStep }} / 2 步 · {{ deleteStep === 1 ? '填写删除理由' : '身份核验' }}
+            </div>
+          </div>
+          <button class="btn btn-ghost btn-sm" title="关闭" @click="closeDelete">
+            <AppIcon name="close" :size="14" />
+          </button>
+        </div>
+
+        <template v-if="deleteStep === 1">
+          <p class="modal-tip">删除申请需管理员审批，通过后该塘口与其运行记录会一并移除。</p>
+          <label class="field-label">删除理由</label>
+          <textarea
+            v-model="deleteReason"
+            class="input modal-textarea"
+            maxlength="200"
+            placeholder="例如：塘口已填埋复耕 / 转租他人 / 长期闲置"
+          />
+          <div class="modal-count">{{ deleteReason.length }} / 200</div>
+        </template>
+
+        <template v-else>
+          <p class="modal-tip">为防止误删，请先核对身份：输入与实名认证一致的身份证号。</p>
+          <label class="field-label">身份证号</label>
+          <input v-model="deleteIdCard" class="input" maxlength="18" placeholder="完整 18 位，或后 6 位" />
+          <p v-if="idCardMasked" class="modal-hint">当前实名信息：{{ idCardMasked }}</p>
+        </template>
+
+        <p v-if="deleteError" class="modal-error">{{ deleteError }}</p>
+
+        <div class="modal-foot">
+          <button class="btn" @click="deleteStep === 1 ? closeDelete() : (deleteStep = 1)">
+            {{ deleteStep === 1 ? '取消' : '上一步' }}
+          </button>
+          <button v-if="deleteStep === 1" class="btn btn-primary" @click="deleteNext">下一步</button>
+          <button v-else class="btn btn-danger" :disabled="deleteBusy" @click="deleteSubmit">
+            {{ deleteBusy ? '提交中…' : '核验并提交' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
+/* 删除申请弹窗 */
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(13, 43, 49, 0.36);
+  display: grid;
+  place-items: center;
+  z-index: 200;
+  padding: 16px;
+}
+
+.modal {
+  width: 440px;
+  max-width: 100%;
+  padding: 18px 20px 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 20px 60px rgba(15, 43, 50, 0.24);
+}
+
+.modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.modal-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.modal-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.modal-tip {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.modal-textarea {
+  min-height: 82px;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.modal-count {
+  margin-top: 4px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--muted);
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.modal-hint {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.modal-error {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
 .pond-link {
   cursor: pointer;
   color: var(--primary, #12657a);

@@ -16,6 +16,7 @@ import {
 import { chartColors } from '@/plugins/echarts'
 import { dateTime, num } from '@/utils/format'
 import EChart from '@/components/base/EChart.vue'
+import AppIcon from '@/components/base/AppIcon.vue'
 
 type MetricKey = 'doValue' | 'temperature' | 'ph' | 'ammonia'
 type ChartKind = 'line' | 'bar' | 'scatter' | 'histogram'
@@ -93,41 +94,49 @@ async function load() {
 }
 
 watch(days, load)
+function onMetricChange(e: Event) {
+  metricKey.value = (e.target as HTMLSelectElement).value as MetricKey
+}
+
+function onKindChange(e: Event) {
+  kind.value = (e.target as HTMLSelectElement).value as ChartKind
+}
+
+function onDaysChange(e: Event) {
+  days.value = Number((e.target as HTMLSelectElement).value)
+}
+
 watch(() => pondStore.activeId, load)
 onMounted(load)
 </script>
 
 <template>
   <div class="toolbar" style="margin-bottom: 16px">
-    <div class="tabs">
-      <button
-        v-for="item in metrics"
-        :key="item.key"
-        class="tab"
-        :class="{ 'is-active': metricKey === item.key }"
-        @click="metricKey = item.key"
-      >
-        {{ item.name }}
-      </button>
-    </div>
+    <label class="picker">
+      <AppIcon name="gauge" :size="14" />
+      <select :value="metricKey" aria-label="选择指标" @change="onMetricChange">
+        <option v-for="item in metrics" :key="item.key" :value="item.key">{{ item.name }}</option>
+      </select>
+      <AppIcon class="picker-caret" name="chevron" :size="12" />
+    </label>
 
-    <div class="tabs">
-      <button
-        v-for="item in kinds"
-        :key="item.key"
-        class="tab"
-        :class="{ 'is-active': kind === item.key }"
-        @click="kind = item.key"
-      >
-        {{ item.label }}
-      </button>
-    </div>
+    <label class="picker">
+      <AppIcon name="chart" :size="14" />
+      <select :value="kind" aria-label="选择图表类型" @change="onKindChange">
+        <option v-for="item in kinds" :key="item.key" :value="item.key">{{ item.label }}</option>
+      </select>
+      <AppIcon class="picker-caret" name="chevron" :size="12" />
+    </label>
 
-    <div class="tabs">
-      <button class="tab" :class="{ 'is-active': days === 1 }" @click="days = 1">24 小时</button>
-      <button class="tab" :class="{ 'is-active': days === 7 }" @click="days = 7">7 天</button>
-      <button class="tab" :class="{ 'is-active': days === 30 }" @click="days = 30">1 个月</button>
-    </div>
+    <label class="picker">
+      <AppIcon name="clock" :size="14" />
+      <select :value="days" aria-label="选择时间范围" @change="onDaysChange">
+        <option :value="1">24 小时</option>
+        <option :value="7">7 天</option>
+        <option :value="30">1 个月</option>
+      </select>
+      <AppIcon class="picker-caret" name="chevron" :size="12" />
+    </label>
 
     <div class="grow" />
     <button class="btn" :disabled="loading" @click="load">刷新</button>
@@ -208,5 +217,47 @@ onMounted(load)
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+/* 指标 / 图表类型 / 时间范围：下拉选择器（与顶部塘口选择器同一视觉语言） */
+.picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px 0 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.picker:hover {
+  border-color: var(--primary-soft);
+}
+
+.picker:focus-within {
+  border-color: var(--primary);
+}
+
+.picker select {
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+  padding-right: 2px;
+}
+
+.picker-caret {
+  flex: 0 0 12px;
+  color: var(--muted);
+  pointer-events: none;
 }
 </style>

@@ -90,7 +90,7 @@ const routes: RouteRecordRaw[] = [
         path: 'logs',
         name: 'logs',
         component: () => import('@/views/app/LogsView.vue'),
-        meta: { title: '系统日志', sub: '人的操作记录与增氧机的动作记录' },
+        meta: { title: '操作日志', sub: '人的操作记录与增氧机的动作记录' },
       },
       {
         path: 'settings',

@@ -17,6 +17,8 @@ public final class Physics {
     /** pH 辅助模型：默认中性偏碱，换水/调水会改变它，之后缓慢回归自然值。 */
     public static final double DEFAULT_PH = 7.50;
     public static final double SOURCE_WATER_PH = 7.20;
+    /** 水源氨氮参考值：换水时向这个值稀释 */
+    public static final double SOURCE_WATER_AMMONIA = 0.15;
     public static final double PH_MIN = 5.50;
     public static final double PH_MAX = 9.50;
     private static final double PH_RELAX_PER_HOUR = 0.12;
@@ -120,4 +122,22 @@ public final class Physics {
                 + time.getMinute()/60.0
                 + time.getSecond()/3600.0;
     }
+
+    /** 换水后的溶氧：按比例向水源水（饱和度的 85%）稀释 */
+    public static double exchangeDo(double currentDo, double ratio, double temperature) {
+        double r = clampRatio(ratio);
+        double sourceDo = saturationDo(temperature) * 0.85;
+        return currentDo * (1 - r) + sourceDo * r;
+    }
+
+    /** 换水后的氨氮：按比例向水源值稀释 */
+    public static double exchangeAmmonia(double current, double ratio) {
+        double r = clampRatio(ratio);
+        return current * (1 - r) + SOURCE_WATER_AMMONIA * r;
+    }
+
+    private static double clampRatio(double ratio) {
+        return Math.max(0, Math.min(1, ratio));
+    }
 }
+

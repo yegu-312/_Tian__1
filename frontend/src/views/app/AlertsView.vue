@@ -17,6 +17,7 @@ const page = ref(1)
 const size = 20
 const level = ref('')
 const status = ref('')
+const alertType = ref('')
 const data = ref<PageResult<Alert> | null>(null)
 
 const rows = computed(() => data.value?.records ?? [])
@@ -36,6 +37,25 @@ const statuses = [
   { value: 'recovered', label: '已恢复' },
 ]
 
+/* 警告类型：按指标大类归并，也支持精确到细分类型 */
+const typeGroups = [
+  { label: '溶氧', children: [
+    { value: 'do_safety_floor', label: '溶氧·跌破安全下限' },
+    { value: 'do_on_threshold', label: '溶氧·低于开机阈值' },
+  ]},
+  { label: '温度', children: [
+    { value: 'temperature_high', label: '温度·高于上限' },
+    { value: 'temperature_low', label: '温度·低于下限' },
+  ]},
+  { label: 'pH', children: [
+    { value: 'ph_too_high', label: 'pH·高于上限' },
+    { value: 'ph_too_low', label: 'pH·低于下限' },
+  ]},
+  { label: '氨氮', children: [
+    { value: 'ammonia_high', label: '氨氮·偏高' },
+  ]},
+]
+
 async function load() {
   loading.value = true
   try {
@@ -44,6 +64,7 @@ async function load() {
       size,
       level: level.value || undefined,
       status: status.value || undefined,
+      alertType: resolveTypeParam(),
       pondId: activeId.value ?? undefined,
     })
   } catch (e) {
@@ -52,6 +73,15 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+/** 类型筛选值：支持大类（如 "溶氧" 展开成多个 code）或细分 code */
+function resolveTypeParam(): string | undefined {
+  const v = alertType.value
+  if (!v) return undefined
+  const group = typeGroups.find((g) => g.label === v)
+  if (group) return group.children.map((c) => c.value).join(',')
+  return v
 }
 
 function applyFilter() {
@@ -86,6 +116,13 @@ onMounted(load)
     </select>
     <select v-model="status" class="select" style="width: 130px" @change="applyFilter">
       <option v-for="item in statuses" :key="item.value" :value="item.value">{{ item.label }}</option>
+    </select>
+    <select v-model="alertType" class="select" style="width: 150px" @change="applyFilter">
+      <option value="">全部类型</option>
+      <optgroup v-for="g in typeGroups" :key="g.label" :label="g.label">
+        <option :value="g.label">{{ g.label }}（全部）</option>
+        <option v-for="c in g.children" :key="c.value" :value="c.value">{{ c.label }}</option>
+      </optgroup>
     </select>
     <span class="small muted">共 {{ data?.total ?? 0 }} 条</span>
     <div class="grow" />

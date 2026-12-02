@@ -2,11 +2,13 @@
 import { computed, onMounted, ref } from 'vue'
 import { useUiStore } from '@/stores/ui'
 import { adminApi } from '@/api/admin'
+import AdminPondDetail from '@/components/admin/AdminPondDetail.vue'
 import type { AdminPond, PageResult } from '@/api/types'
 import RegionFilter from '@/components/admin/RegionFilter.vue'
 
 const ui = useUiStore()
 const loading = ref(false)
+const detailId = ref<number | null>(null)
 const data = ref<PageResult<AdminPond> | null>(null)
 const keyword = ref('')
 const city = ref('')
@@ -121,9 +123,9 @@ onMounted(load)
             </tr>
           </thead>
           <tbody>
-            <tr v-for="pond in rows" :key="pond.id">
+            <tr v-for="pond in rows" :key="pond.id" class="row-link" title="点击查看塘口详情" @click="detailId = pond.id">
               <td>
-                <strong>{{ pond.pondName }}</strong>
+                <strong class="pond-name">{{ pond.pondName }}</strong>
                 <div v-if="pond.addressDetail" class="small muted">{{ pond.addressDetail }}</div>
               </td>
               <td>{{ pond.addressCity || '—' }}</td>
@@ -158,9 +160,22 @@ onMounted(load)
       </div>
     </div>
   </section>
+  <AdminPondDetail v-model:pond-id="detailId" />
 </template>
 
 <style scoped>
+.row-link {
+  cursor: pointer;
+}
+
+.row-link:hover {
+  background: var(--surface-2, #f6fafb);
+}
+
+.pond-name {
+  color: var(--primary-strong, #08766c);
+}
+
 .filter-toolbar {
   flex-wrap: wrap;
 }

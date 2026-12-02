@@ -1,5 +1,6 @@
 import { http } from './client'
 import type {
+  WaterActionVO,
   AeratorLog,
   AeratorStrategy,
   AeratorStrategyPayload,
@@ -93,6 +94,16 @@ export const alertApi = {
   ack: (id: number) => http.put<void>(`/alert/ack/${id}`),
 }
 
+/** 换水处置：同时稀释溶氧 / pH / 氨氮 */
+export const waterApi = {
+  /** 只算不改：返回"预计换后"，用于确认前预览 */
+  preview: (pondId: number, percent: number) =>
+    http.post<WaterActionVO>(`/pond/${pondId}/water-exchange/preview`, { percent }),
+  /** 真正执行换水 */
+  exchange: (pondId: number, percent: number) =>
+    http.post<WaterActionVO>(`/pond/${pondId}/water-exchange`, { percent }),
+}
+
 export const logApi = {
   operation: (params: { page?: number; size?: number; module?: string; operator?: string } = {}) =>
     http.get<PageResult<OperationLog>>('/log/operation', { params }),
@@ -115,8 +126,9 @@ export const applyApi = {
   create: (payload: PondApplyPayload) => http.post<PondApply>('/pond-applies', payload),
   dispose: (pondId: number, reason: string) =>
     http.post<void>(`/pond-applies/dispose/${pondId}`, { reason }),
-  applyDelete: (pondId: number, reason: string) =>
-    http.post<void>(`/pond-applies/delete/${pondId}`, { reason }),
+  /** 删除申请：需带身份证号做身份核验（与实名信息比对） */
+  applyDelete: (pondId: number, reason: string, idCard: string) =>
+    http.post<void>(`/pond-applies/delete/${pondId}`, { reason, idCard }),
   latest: (pondId: number) =>
     http.get<PondApply | null>('/pond-applies/latest', { params: { pondId } }),
   mine: () => http.get<PondApply[]>('/pond-applies/mine'),

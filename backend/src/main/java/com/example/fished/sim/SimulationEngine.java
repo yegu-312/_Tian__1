@@ -166,6 +166,34 @@ public class SimulationEngine {
         events.add(new AlertRecoveredEvent(pondId, now,
                 AlertTypeEnum.TEMPERATURE_LOW, temperature));
     }
+
+    /* pH 与氨氮：辅助指标，只告警不决策。越界后建议换水（见 /api/pond/water-exchange） */
+    double phValue = state.getPhValue();
+    if (PhGuard.isHigh(phValue) && !state.isPhHighAlertActive()) {
+        state.setPhHighAlertActive(true);
+        events.add(AlertRaisedEvent.phHigh(pondId, now, phValue));
+    } else if (state.isPhHighAlertActive() && PhGuard.highRecovered(phValue)) {
+        state.setPhHighAlertActive(false);
+        events.add(new AlertRecoveredEvent(pondId, now, AlertTypeEnum.PH_TOO_HIGH, phValue));
+    }
+
+    if (PhGuard.isLow(phValue) && !state.isPhLowAlertActive()) {
+        state.setPhLowAlertActive(true);
+        events.add(AlertRaisedEvent.phLow(pondId, now, phValue));
+    } else if (state.isPhLowAlertActive() && PhGuard.lowRecovered(phValue)) {
+        state.setPhLowAlertActive(false);
+        events.add(new AlertRecoveredEvent(pondId, now, AlertTypeEnum.PH_TOO_LOW, phValue));
+    }
+
+    double ammoniaValue = state.getAmmonia();
+    if (AmmoniaGuard.isHigh(ammoniaValue) && !state.isAmmoniaAlertActive()) {
+        state.setAmmoniaAlertActive(true);
+        events.add(AlertRaisedEvent.ammoniaHigh(pondId, now, ammoniaValue));
+    } else if (state.isAmmoniaAlertActive() && AmmoniaGuard.recovered(ammoniaValue)) {
+        state.setAmmoniaAlertActive(false);
+        events.add(new AlertRecoveredEvent(pondId, now, AlertTypeEnum.AMMONIA_HIGH, ammoniaValue));
+    }
+
     return events;
 }
     private void sample(){
@@ -306,14 +334,38 @@ public class SimulationEngine {
      * 换水：按比例用外源水稀释当前水体，pH 向水源值靠拢，溶氧向水源值靠拢。
      * 只改变当前状态，不改变水温模型和增氧策略。
      */
+    /** 预览换水效果：只计算不改状态，供前端"先看结果再确认" */
+    public WaterActionResult previewExchange(double ratio) {
+        double safeRatio = Math.max(0.05, Math.min(0.50, ratio));
+        lock.lock();
+        try {
+            PondSnapshot before = buildSnapshot();
+            PondSnapshot after = new PondSnapshot(
+                    before.pondTime(),
+                    Physics.exchangeDo(before.currentDo(), safeRatio, before.temperature()),
+                    before.temperature(),
+                    before.aeratorOn(),
+                    before.paused(),
+                    before.speed(),
+                    before.elapsedMinutes(),
+                    Physics.exchangePh(before.ph(), safeRatio),
+                    Physics.exchangeAmmonia(before.ammonia(), safeRatio));
+            return new WaterActionResult(before, after);
+        } finally {
+            lock.unlock();
+        }
+    }
+
     public WaterActionResult exchangeWater(double ratio) {
         double safeRatio = Math.max(0.05, Math.min(0.50, ratio));
         lock.lock();
         try {
             PondSnapshot before = buildSnapshot();
-            double sourceDo = Physics.saturationDo(state.getTemperature()) * 0.85;
-            state.setDoValue(clamp(state.getDoValue() * (1 - safeRatio) + sourceDo * safeRatio, 0, 20));
+            state.setDoValue(clamp(Physics.exchangeDo(state.getDoValue(), safeRatio,
+                    state.getTemperature()), 0, 20));
             state.setPhValue(Physics.exchangePh(state.getPhValue(), safeRatio));
+            // 换水同样稀释氨氮：氨氮来自残饵与排泄，换水是最直接的降氨手段
+            state.setAmmonia(Physics.exchangeAmmonia(state.getAmmonia(), safeRatio));
             snapshot = buildSnapshot();
             return new WaterActionResult(before, snapshot);
         } finally {

@@ -16,7 +16,7 @@ public interface PondApplyService {
     Long applyDispose(Long pondId, String reason, String operator);
 
     /** 提交删除申请（需管理员审批后真正删除） */
-    Long applyDelete(Long pondId, String reason, String operator);
+    Long applyDelete(Long pondId, String reason, String idCard, String operator);
 
     /** 某口塘最近一次申请，用于用户端显示驳回原因 */
     PondApplyVO latestOf(Long pondId);

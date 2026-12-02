@@ -20,6 +20,7 @@ import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
 
 @Service
@@ -51,6 +52,15 @@ public class AlertServiceImpl extends ServiceImpl<AlertMapper, Alert>implements 
         save(entity);
     }
     //查询警告记录
+    /** 类型筛选支持逗号分隔多值（大类"溶氧"可一次匹配多个细分 code） */
+    private List<String> splitTypes(String raw) {
+        if (raw == null || raw.isBlank()) return List.of();
+        return Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+    }
+
     @Override
     public PageResult<AlertVO> pageQuery(AlertQueryDTO dto) {
         LambdaQueryWrapper<Alert> wrapper=new LambdaQueryWrapper<Alert>()
@@ -60,7 +70,8 @@ public class AlertServiceImpl extends ServiceImpl<AlertMapper, Alert>implements 
                         Alert::getPondId, myPondIds())
                 .eq(StringUtils.hasText(dto.getLevel()),Alert::getLevel,dto.getLevel())
                 .eq(StringUtils.hasText(dto.getStatus()),Alert::getStatus,dto.getStatus())
-                .eq(StringUtils.hasText(dto.getAlertType()),Alert::getAlertType,dto.getAlertType())
+                .in(StringUtils.hasText(dto.getAlertType()), Alert::getAlertType,
+                        splitTypes(dto.getAlertType()))
                 .orderByDesc(Alert::getPondTime)
                 .orderByDesc(Alert::getId);
 

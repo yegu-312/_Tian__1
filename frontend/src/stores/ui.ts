@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { Notice } from '@/api/types'
-import { noticeApi } from '@/api/farm'
+import { alertApi, noticeApi } from '@/api/farm'
 
 export type ToastTone = 'default' | 'success' | 'warning' | 'danger'
 
@@ -17,6 +17,8 @@ export const useUiStore = defineStore('ui', () => {
   const toasts = ref<Toast[]>([])
   const notices = ref<Notice[]>([])
   const sidebarOpen = ref(false)
+  /** 未确认告警数：>0 时侧栏「告警中心」整行变红 */
+  const pendingAlerts = ref(0)
 
   function dismiss(id: number) {
     toasts.value = toasts.value.filter((t) => t.id !== id)
@@ -41,6 +43,16 @@ export const useUiStore = defineStore('ui', () => {
     return toast(message, 'danger', 4200)
   }
 
+  /** 拉未确认告警数量，供侧栏红色提示用 */
+  async function loadPendingAlerts() {
+    try {
+      const page = await alertApi.list({ status: 'pending', page: 1, size: 1 })
+      pendingAlerts.value = page.total ?? 0
+    } catch {
+      /* 拿不到就不提示，不打断主流程 */
+    }
+  }
+
   async function loadNotices() {
     try {
       notices.value = await noticeApi.active()
@@ -53,5 +65,18 @@ export const useUiStore = defineStore('ui', () => {
     sidebarOpen.value = value ?? !sidebarOpen.value
   }
 
-  return { toasts, notices, sidebarOpen, toast, success, warn, error, dismiss, loadNotices, toggleSidebar }
+  return {
+    toasts,
+    notices,
+    sidebarOpen,
+    pendingAlerts,
+    toast,
+    success,
+    warn,
+    error,
+    dismiss,
+    loadNotices,
+    loadPendingAlerts,
+    toggleSidebar,
+  }
 })

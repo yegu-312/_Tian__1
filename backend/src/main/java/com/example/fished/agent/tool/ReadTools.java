@@ -13,6 +13,7 @@ import com.example.fished.service.ElectricityPriceService;
 import com.example.fished.service.HistoryService;
 import com.example.fished.service.PondConfigService;
 import com.example.fished.service.SimSettingService;
+import com.example.fished.sim.AmmoniaGuard;
 import com.example.fished.sim.DoPoint;
 import com.example.fished.sim.PhGuard;
 import com.example.fished.sim.PondManager;
@@ -273,6 +274,10 @@ public class ReadTools {
         thresholds.put("safetyFloor", round2(strategy.safetyFloor()));
         thresholds.put("onThreshold", round2(strategy.onThreshold()));
         thresholds.put("offThreshold", round2(strategy.offThreshold()));
+        // 辅助指标的安全线，供模型判断是否需要换水
+        thresholds.put("phMin", PhGuard.COMFORT_MIN);
+        thresholds.put("phMax", PhGuard.COMFORT_MAX);
+        thresholds.put("ammoniaMax", AmmoniaGuard.SAFE_MAX);
 
         if (predictMinutes > 0) {
             List<DoPoint> prediction = engine.predict(predictMinutes);
@@ -712,8 +717,17 @@ public class ReadTools {
         report.put("currentDo", round2(snapshot.currentDo()));
         report.put("temperature", round2(snapshot.temperature()));
         report.put("ph", round2(snapshot.ph()));
+        // 氨氮：换水判断要用，之前报告里没有这一项
+        report.put("ammonia", round3(snapshot.ammonia()));
         report.put("aeratorOn", snapshot.aeratorOn());
         report.put("gear", snapshot.speed());
+        ObjectNode waterQuality = report.putObject("waterQuality");
+        waterQuality.put("phStatus", PhGuard.status(snapshot.ph()));
+        waterQuality.put("phOutOfRange", PhGuard.isHigh(snapshot.ph()) || PhGuard.isLow(snapshot.ph()));
+        waterQuality.put("ammoniaStatus", snapshot.ammonia() > AmmoniaGuard.SAFE_MAX ? "偏高" : "正常");
+        waterQuality.put("recommendExchange",
+                (PhGuard.isHigh(snapshot.ph()) || PhGuard.isLow(snapshot.ph()))
+                        || snapshot.ammonia() > AmmoniaGuard.SAFE_MAX);
         ObjectNode thresholds = report.putObject("thresholds");
         thresholds.put("safetyFloor", round2(strategy.safetyFloor()));
         thresholds.put("onThreshold", round2(strategy.onThreshold()));
@@ -796,4 +810,9 @@ public class ReadTools {
         map.put("description", description);
         return map;
     }
+
+    private static double round3(double value) {
+        return Math.round(value * 1000.0) / 1000.0;
+    }
 }
+

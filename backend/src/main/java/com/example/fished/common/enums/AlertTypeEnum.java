@@ -10,7 +10,10 @@ public enum AlertTypeEnum {
     DO_SAFETY_FLOOR("do_safety_floor","溶氧跌破安全下限"),
     DO_ON_THRESHOLD("do_on_threshold","溶氧低于开机阈值"),
     TEMPERATURE_HIGH("temperature_high","水温高于适宜上限"),
-    TEMPERATURE_LOW("temperature_low","水温低于适宜下限");
+    TEMPERATURE_LOW("temperature_low","水温低于适宜下限"),
+    PH_TOO_HIGH("ph_too_high","pH 高于适宜上限"),
+    PH_TOO_LOW("ph_too_low","pH 低于适宜下限"),
+    AMMONIA_HIGH("ammonia_high","氨氮偏高");
 
     private final String code;
     private final String desc;

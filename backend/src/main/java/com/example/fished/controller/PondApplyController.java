@@ -3,6 +3,7 @@ package com.example.fished.controller;
 import com.example.fished.common.Result;
 import com.example.fished.common.UserContext;
 import com.example.fished.dto.PondApplyDTO;
+import com.example.fished.dto.PondDeleteDTO;
 import com.example.fished.dto.PondDisposeDTO;
 import com.example.fished.service.PondApplyService;
 import com.example.fished.vo.PondApplyVO;
@@ -45,8 +46,8 @@ public class PondApplyController {
     /** 提交删除申请（需管理员审批后真正删除） */
     @PostMapping("/delete/{pondId}")
     public Result<Map<String, Object>> delete(@PathVariable Long pondId,
-                                              @Valid @RequestBody PondDisposeDTO dto) {
-        Long applyId = applyService.applyDelete(pondId, dto.getReason(), UserContext.username());
+                                              @Valid @RequestBody PondDeleteDTO dto) {
+        Long applyId = applyService.applyDelete(pondId, dto.getReason(), dto.getIdCard(), UserContext.username());
         return Result.success(Map.of("applyId", applyId));
     }
 

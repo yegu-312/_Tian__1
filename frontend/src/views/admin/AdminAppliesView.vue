@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useUiStore } from '@/stores/ui'
 import { adminApi } from '@/api/admin'
+import AdminPondDetail from '@/components/admin/AdminPondDetail.vue'
 import type { PageResult, PondApply } from '@/api/types'
 import { dateTime, num } from '@/utils/format'
 import RegionFilter from '@/components/admin/RegionFilter.vue'
@@ -23,6 +24,7 @@ const county = ref('')
 const page = ref(1)
 const size = ref(10)
 const loading = ref(false)
+const detailApply = ref<PondApply | null>(null)
 const data = ref<PageResult<PondApply> | null>(null)
 
 const rows = computed(() => data.value?.records ?? [])
@@ -159,7 +161,7 @@ onMounted(load)
             </tr>
           </thead>
           <tbody>
-            <tr v-for="item in rows" :key="item.id">
+            <tr v-for="item in rows" :key="item.id" class="row-link" title="点击查看申请与塘口档案" @click="detailApply = item">
               <td>
                 <strong>{{ item.pondName || `鱼塘 #${item.pondId}` }}</strong>
                 <div v-if="item.reason" class="small muted reason">{{ item.reason }}</div>
@@ -187,8 +189,8 @@ onMounted(load)
               </td>
               <td>
                 <div v-if="item.status === 'pending'" class="row" style="gap: 6px">
-                  <button class="btn btn-sm btn-primary" @click="approve(item)">通过</button>
-                  <button class="btn btn-sm btn-danger" @click="reject(item)">驳回</button>
+                  <button class="btn btn-sm btn-primary" @click.stop="approve(item)">通过</button>
+                  <button class="btn btn-sm btn-danger" @click.stop="reject(item)">驳回</button>
                 </div>
                 <span v-else class="small muted">{{ item.reviewNote || '—' }}</span>
               </td>
@@ -212,9 +214,22 @@ onMounted(load)
       </div>
     </div>
   </section>
+  <AdminPondDetail
+    :pond-id="detailApply?.pondId ?? null"
+    :apply="detailApply"
+    @update:pond-id="detailApply = null"
+  />
 </template>
 
 <style scoped>
+.row-link {
+  cursor: pointer;
+}
+
+.row-link:hover {
+  background: var(--surface-2, #f6fafb);
+}
+
 .tabs-toolbar {
   margin-bottom: 10px;
 }

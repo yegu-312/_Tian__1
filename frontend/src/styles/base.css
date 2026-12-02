@@ -126,14 +126,14 @@ ul {
   padding: 0 8px;
 }
 
+/* 品牌标识：直接用矢量 logo（与登录页一致），不再加色块底 */
 .brand-mark {
   width: 34px;
-  height: 34px;
-  border-radius: 11px;
-  display: grid;
-  place-items: center;
-  color: var(--on-primary);
-  background: linear-gradient(150deg, var(--accent), var(--primary-strong));
+  height: auto;
+  display: block;
+  flex: 0 0 auto;
+  background: none;
+  border-radius: 0;
 }
 
 .brand-name {
@@ -235,6 +235,41 @@ ul {
 .nav-link svg {
   flex: 0 0 16px;
   opacity: 0.85;
+}
+
+/* 有未确认告警：整行标红 + 数字角标 */
+.nav-link.is-alert {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.nav-link.is-alert svg {
+  opacity: 1;
+}
+
+.nav-link.is-alert:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.nav-link.is-alert.is-active {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.nav-badge {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  font-family: 'JetBrains Mono', monospace;
 }
 
 .sidebar-foot {

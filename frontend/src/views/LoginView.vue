@@ -53,6 +53,11 @@ function notify(message: string) {
 function selectRole(next: Role) {
   if (role.value === next) return
   role.value = next
+  // 两端入口完全独立：切过去时账号和密码一起清空，
+  // 否则得先手动删掉上一边输入的内容才能重新填，两端混用还容易登错。
+  account.value = ''
+  password.value = ''
+  showPassword.value = false
   clearErrors()
 }
 
