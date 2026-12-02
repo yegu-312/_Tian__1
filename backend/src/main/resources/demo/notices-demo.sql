@@ -1,6 +1,6 @@
 -- 往期公告演示数据（可重复执行：按标题去重）
 INSERT INTO sys_notice (title, content, level, published, publish_by, publish_time, create_time, update_time, is_deleted)
-SELECT '明日凌晨停氧检修', '明晨 00:00-02:00 对一号塘增氧机进行例行检修，请提前做好蓄水准备。', 'warn', 1, '系统管理员', DATE_SUB(NOW(), INTERVAL 1 DAY), NOW(), NOW(), 0
+SELECT '明日凌晨停氧检修', '明晨 00:00-02:00 对路演塘·草鱼主养增氧机进行例行检修，请提前做好蓄水准备。', 'warn', 1, '系统管理员', DATE_SUB(NOW(), INTERVAL 1 DAY), NOW(), NOW(), 0
 WHERE NOT EXISTS (SELECT 1 FROM sys_notice WHERE title = '明日凌晨停氧检修');
 
 INSERT INTO sys_notice (title, content, level, published, publish_by, publish_time, create_time, update_time, is_deleted)
