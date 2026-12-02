@@ -100,6 +100,7 @@ public class AdminController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String role,
             @RequestParam(required = false) Integer enabled,
+            @RequestParam(required = false) Boolean verified,
             @RequestParam(required = false) String city,
             @RequestParam(required = false) String county) {
         accessService.requireAdmin();
@@ -107,10 +108,16 @@ public class AdminController {
         LambdaQueryWrapper<SysUser> wrapper = new LambdaQueryWrapper<SysUser>()
                 .eq(StringUtils.hasText(role), SysUser::getRole, role)
                 .eq(enabled != null, SysUser::getEnabled, enabled)
+                .isNull(Boolean.FALSE.equals(verified), SysUser::getVerifiedAt)
+                .isNotNull(Boolean.TRUE.equals(verified), SysUser::getVerifiedAt)
                 .and(StringUtils.hasText(keyword), w -> w
                         .like(SysUser::getUsername, keyword)
                         .or()
-                        .like(SysUser::getDisplayName, keyword));
+                        .like(SysUser::getDisplayName, keyword)
+                        .or()
+                        .like(SysUser::getRealName, keyword)
+                        .or()
+                        .like(SysUser::getPhone, keyword));
         if (StringUtils.hasText(city) || StringUtils.hasText(county)) {
             List<Long> ownerIds = pondOwnerIds(city, county);
             if (ownerIds.isEmpty()) {
@@ -162,6 +169,11 @@ public class AdminController {
             row.put("role", user.getRole());
             row.put("enabled", user.getEnabled());
             row.put("pondCount", ponds.size());
+            row.put("verified", isVerified(user));
+            row.put("verifiedAt", user.getVerifiedAt());
+            row.put("realName", user.getRealName());
+            row.put("phoneMasked", maskPhone(user.getPhone()));
+            row.put("demo", user.getIsDemo() != null && user.getIsDemo() == 1);
             row.put("city", cityNames.isEmpty() ? null : cityNames.iterator().next());
             row.put("county", countyNames.isEmpty() ? null : countyNames.iterator().next());
             row.put("region", region);
@@ -217,6 +229,11 @@ public class AdminController {
         detail.put("displayName", user.getDisplayName());
         detail.put("role", user.getRole());
         detail.put("enabled", user.getEnabled());
+        detail.put("verified", isVerified(user));
+        detail.put("verifiedAt", user.getVerifiedAt());
+        detail.put("realName", user.getRealName());
+        detail.put("phoneMasked", maskPhone(user.getPhone()));
+        detail.put("demo", user.getIsDemo() != null && user.getIsDemo() == 1);
         detail.put("ponds", pondRows);
         detail.put("applies", applyRows);
         return Result.success(detail);
@@ -534,5 +551,14 @@ public class AdminController {
 
     private <T> PageResult<T> emptyPage(int page, int size) {
         return new PageResult<>(0, 0, page, size, List.of());
+    }
+
+    private static String maskPhone(String phone) {
+        if (phone == null || phone.length() < 7) return null;
+        return phone.substring(0, 3) + "****" + phone.substring(phone.length() - 4);
+    }
+
+    private static boolean isVerified(SysUser user) {
+        return "admin".equalsIgnoreCase(user.getRole()) || user.getVerifiedAt() != null;
     }
 }

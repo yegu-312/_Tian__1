@@ -11,6 +11,7 @@ const data = ref<PageResult<AdminUser> | null>(null)
 const keyword = ref('')
 const role = ref('')
 const enabled = ref('')
+const verified = ref('')
 const city = ref('')
 const county = ref('')
 const page = ref(1)
@@ -29,6 +30,7 @@ async function load() {
       keyword: keyword.value.trim() || undefined,
       role: role.value || undefined,
       enabled: enabled.value === '' ? undefined : Number(enabled.value),
+      verified: verified.value === '' ? undefined : verified.value === '1',
       city: city.value || undefined,
       county: county.value || undefined,
     })
@@ -48,6 +50,7 @@ function resetFilter() {
   keyword.value = ''
   role.value = ''
   enabled.value = ''
+  verified.value = ''
   city.value = ''
   county.value = ''
   page.value = 1
@@ -86,7 +89,7 @@ onMounted(load)
     <input
       v-model="keyword"
       class="input search-input"
-      placeholder="搜索账号或显示名"
+      placeholder="搜索账号、名称、实名或手机号"
       @keyup.enter="applyFilter"
     />
     <select v-model="role" class="select" @change="applyFilter">
@@ -98,6 +101,11 @@ onMounted(load)
       <option value="">全部状态</option>
       <option value="1">启用</option>
       <option value="0">停用</option>
+    </select>
+    <select v-model="verified" class="select" @change="applyFilter">
+      <option value="">全部实名</option>
+      <option value="1">已实名</option>
+      <option value="0">未实名</option>
     </select>
     <RegionFilter v-model:city="city" v-model:county="county" @change="applyFilter" />
     <button class="btn btn-primary" :disabled="loading" @click="applyFilter">查询</button>
@@ -115,6 +123,7 @@ onMounted(load)
               <th>账号</th>
               <th>显示名称</th>
               <th>角色</th>
+              <th>实名认证</th>
               <th>主要区域</th>
               <th>鱼塘数</th>
               <th>状态</th>
@@ -130,6 +139,16 @@ onMounted(load)
                   {{ user.role === 'admin' ? '管理员' : '养殖户' }}
                 </span>
               </td>
+              <td>
+                <span
+                  class="pill"
+                  :data-tone="user.role === 'admin' ? 'muted' : user.verified ? 'success' : 'warning'"
+                >
+                  {{ user.role === 'admin' ? '无需实名' : user.verified ? '已实名' : '未实名' }}
+                </span>
+                <div v-if="user.realName" class="small muted">{{ user.realName }}</div>
+                <div v-if="user.phoneMasked" class="small muted mono">{{ user.phoneMasked }}</div>
+              </td>
               <td>{{ user.region || '—' }}</td>
               <td class="num">{{ user.pondCount }}</td>
               <td>
@@ -144,7 +163,7 @@ onMounted(load)
               </td>
             </tr>
             <tr v-if="!rows.length">
-              <td colspan="7"><div class="empty">{{ loading ? '加载中…' : '没有匹配的账号' }}</div></td>
+              <td colspan="8"><div class="empty">{{ loading ? '加载中…' : '没有匹配的账号' }}</div></td>
             </tr>
           </tbody>
         </table>

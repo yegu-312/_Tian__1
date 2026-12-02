@@ -61,6 +61,10 @@ async function submit() {
     ui.warn('请填写鱼塘名称')
     return
   }
+  if (!form.addressRegion.trim()) {
+    ui.warn('请选择完整的省、市、区县')
+    return
+  }
   submitting.value = true
   try {
     await applyApi.create({

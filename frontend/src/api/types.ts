@@ -427,6 +427,11 @@ export interface AdminUser {
   role: UserRole
   enabled: number
   pondCount: number
+  verified: boolean
+  verifiedAt: string | null
+  realName: string | null
+  phoneMasked: string | null
+  demo: boolean
   city: string | null
   county: string | null
   region: string | null

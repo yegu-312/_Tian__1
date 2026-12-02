@@ -20,14 +20,12 @@ export const adminApi = {
     keyword?: string
     role?: string
     enabled?: number
+    verified?: boolean
     city?: string
     county?: string
   } = {}) => http.get<PageResult<AdminUser>>('/admin/users', { params }),
   user: (id: number) => http.get<AdminUser>(`/admin/users/${id}`),
   toggleUser: (id: number) => http.post<AdminUser>(`/admin/users/${id}/toggle`),
-  demoGenerate: (prefix: string, count: number) =>
-    http.post<Array<{ username: string; displayName: string; phone: string }>>('/admin/users/demo-generate', { prefix, count }),
-  demoClean: () => http.del<number>('/admin/users/demo'),
 
   ponds: (params: {
     page?: number

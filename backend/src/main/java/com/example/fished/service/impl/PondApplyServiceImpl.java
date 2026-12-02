@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.fished.common.BusinessException;
 import com.example.fished.common.PageResult;
+import com.example.fished.common.RegionResolver;
 import com.example.fished.common.ResultCodeEnum;
 import com.example.fished.common.UserContext;
 import com.example.fished.common.enums.ApplyStatusEnum;
@@ -58,6 +59,9 @@ public class PondApplyServiceImpl implements PondApplyService {
         String name = dto.getPondName() == null ? "" : dto.getPondName().trim();
         if (name.isEmpty()) {
             throw new BusinessException("鱼塘名称不能为空");
+        }
+        if (!StringUtils.hasText(dto.getAddressRegion())) {
+            throw new BusinessException("请选择完整的省、市、区县");
         }
         Long sameName = pondConfigMapper.selectCount(
                 new LambdaQueryWrapper<PondConfig>().eq(PondConfig::getPondName, name));
@@ -325,8 +329,8 @@ public class PondApplyServiceImpl implements PondApplyService {
         config.setAeratorPowerKw(dto.getAeratorPowerKw());
 
         config.setAddressRegion(dto.getAddressRegion());
-        config.setAddressCity(dto.getAddressCity());
-        config.setAddressCounty(dto.getAddressCounty());
+        config.setAddressCity(RegionResolver.resolveCity(dto.getAddressCity(), dto.getAddressRegion()));
+        config.setAddressCounty(RegionResolver.resolveCounty(dto.getAddressCounty(), dto.getAddressRegion()));
         config.setAddressDetail(dto.getAddressDetail());
         config.setAreaMu(dto.getAreaMu());
         config.setAvgDepth(dto.getAvgDepth());

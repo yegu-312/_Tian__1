@@ -32,8 +32,9 @@ const districts = computed(() => cities.value.find((c) => c.name === city.value)
 const showCity = computed(() => cities.value.length > 1 || cities.value[0]?.name !== '市辖区')
 
 function emitValue() {
+  const complete = Boolean(province.value && (!showCity.value || city.value) && district.value)
   const parts = [province.value, showCity.value ? city.value : '', district.value].filter(Boolean)
-  emit('update:modelValue', parts.join(''))
+  emit('update:modelValue', complete ? parts.join('') : '')
 }
 
 function onProvince() {

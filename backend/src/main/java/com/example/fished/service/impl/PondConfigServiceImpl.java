@@ -3,6 +3,7 @@ package com.example.fished.service.impl;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.example.fished.common.BusinessException;
 import com.example.fished.common.DiffBuilder;
+import com.example.fished.common.RegionResolver;
 import com.example.fished.common.enums.OperationActionEnum;
 import com.example.fished.common.enums.OperationModuleEnum;
 import com.example.fished.dto.PondConfigUpdateDTO;
@@ -62,8 +63,8 @@ public class PondConfigServiceImpl extends ServiceImpl<PondConfigMapper, PondCon
 
         // 塘口档案：允许为空，前端按需填写
         entity.setAddressRegion(dto.getAddressRegion());
-        entity.setAddressCity(dto.getAddressCity());
-        entity.setAddressCounty(dto.getAddressCounty());
+        entity.setAddressCity(RegionResolver.resolveCity(dto.getAddressCity(), dto.getAddressRegion()));
+        entity.setAddressCounty(RegionResolver.resolveCounty(dto.getAddressCounty(), dto.getAddressRegion()));
         entity.setAddressDetail(dto.getAddressDetail());
         entity.setAreaMu(dto.getAreaMu());
         entity.setAvgDepth(dto.getAvgDepth());
