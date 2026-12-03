@@ -406,6 +406,32 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="map-wrap">
+          <div class="map-backdrop">
+            <svg viewBox="0 0 800 620" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+              <defs>
+                <radialGradient id="mb-core" cx="50%" cy="46%" r="52%">
+                  <stop offset="0%" stop-color="#3fd6ff" stop-opacity=".20" />
+                  <stop offset="60%" stop-color="#2a9fe0" stop-opacity=".07" />
+                  <stop offset="100%" stop-color="#2a9fe0" stop-opacity="0" />
+                </radialGradient>
+                <pattern id="mb-grid" width="46" height="46" patternUnits="userSpaceOnUse">
+                  <path d="M46 0H0V46" fill="none" stroke="#3aa8dd" stroke-opacity=".12" stroke-width="1" />
+                </pattern>
+              </defs>
+              <rect width="800" height="620" fill="url(#mb-grid)" />
+              <ellipse cx="400" cy="290" rx="330" ry="250" fill="url(#mb-core)" />
+              <g fill="none" stroke="#4fc3f0" stroke-opacity=".16">
+                <circle cx="400" cy="290" r="180" />
+                <circle cx="400" cy="290" r="248" stroke-dasharray="4 10" />
+                <circle cx="400" cy="290" r="306" stroke-opacity=".08" />
+              </g>
+              <g stroke="#4fc3f0" stroke-opacity=".22" stroke-width="1">
+                <path d="M400 40v46M400 534v46M150 290h46M604 290h46" />
+              </g>
+              <circle cx="400" cy="290" r="3" fill="#5fe0ff" fill-opacity=".7" />
+            </svg>
+          </div>
+
           <ScreenMap
             :geo="currentGeo"
             :map-name="currentMapName"
@@ -755,6 +781,19 @@ onBeforeUnmount(() => {
   position: relative;
   flex: 1;
   min-height: 0;
+}
+
+.map-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.map-backdrop svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .map-tip {

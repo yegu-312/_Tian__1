@@ -16,7 +16,6 @@ let seq = 0
 export const useUiStore = defineStore('ui', () => {
   const toasts = ref<Toast[]>([])
   const notices = ref<Notice[]>([])
-  const sidebarOpen = ref(false)
   /** 未确认告警数：>0 时侧栏「告警中心」整行变红 */
   const pendingAlerts = ref(0)
 
@@ -61,14 +60,9 @@ export const useUiStore = defineStore('ui', () => {
     }
   }
 
-  function toggleSidebar(value?: boolean) {
-    sidebarOpen.value = value ?? !sidebarOpen.value
-  }
-
   return {
     toasts,
     notices,
-    sidebarOpen,
     pendingAlerts,
     toast,
     success,
@@ -77,6 +71,5 @@ export const useUiStore = defineStore('ui', () => {
     dismiss,
     loadNotices,
     loadPendingAlerts,
-    toggleSidebar,
   }
 })

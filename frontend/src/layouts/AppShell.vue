@@ -2,17 +2,21 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
-import { adminMenu, farmMenu } from '@/router/menu'
 import { useAuthStore } from '@/stores/auth'
 import { usePondStore } from '@/stores/pond'
 import { useRealtimeStore } from '@/stores/realtime'
 import { useUiStore } from '@/stores/ui'
+import { adminMenu, farmMenu, flattenMenu, type MenuItem } from '@/router/menu'
+import { weatherApi } from '@/api/weather'
 import { clockTime } from '@/utils/format'
+import type { Weather } from '@/api/types'
 import AppIcon from '@/components/base/AppIcon.vue'
+import TechSidebar from '@/components/tech/TechSidebar.vue'
+import TechHeader from '@/components/tech/TechHeader.vue'
+import BackgroundArt from '@/components/tech/BackgroundArt.vue'
 import NoPondState from '@/components/base/NoPondState.vue'
 import ProfileDrawer from '@/components/base/ProfileDrawer.vue'
 import AgentFab from '@/components/base/AgentFab.vue'
-import WeatherChip from '@/components/base/WeatherChip.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -24,21 +28,34 @@ const ui = useUiStore()
 const { ponds, activeId, activePond, hasActivePonds } = storeToRefs(pondStore)
 const { data: live, online } = storeToRefs(realtime)
 
-const isAdminArea = computed(() => route.path.startsWith('/admin'))
-const menu = computed(() => (isAdminArea.value ? adminMenu : farmMenu))
-const isFarmArea = computed(() => !isAdminArea.value && route.path !== '/screen')
-
-const title = computed(() => (route.meta.title as string) ?? '')
-const sub = computed(() => (route.meta.sub as string) ?? '')
-const initial = computed(() => (auth.displayName || 'A').slice(0, 1).toUpperCase())
-const roleLabel = computed(() => (auth.isAdmin ? '平台管理员' : '养殖户'))
-const pondClock = computed(() => (live.value ? clockTime(live.value.pondTime) : '—'))
+const collapsed = ref(false)
 const profileOpen = ref(false)
+const weather = ref<Weather | null>(null)
 
-/* ---------------- 公告轮播 ----------------
- * 多条公告自动轮播；鼠标悬停暂停，可左右切换或单条关闭（关闭只影响本次会话）。 */
-const dismissedNotices = ref<number[]>([])
-const noticeList = computed(() => ui.notices.filter((item) => !dismissedNotices.value.includes(item.id)))
+const isAdminArea = computed(() => route.path.startsWith('/admin'))
+const isFarmArea = computed(() => !isAdminArea.value && route.path !== '/screen')
+const needsPond = computed(() => route.meta.needsPond === true)
+
+const pageTitle = computed(() => (route.meta.title as string) ?? '智慧鱼塘')
+const pageSubtitle = computed(() => (route.meta.sub as string) ?? '')
+
+const menuItems = computed<MenuItem[]>(() =>
+  flattenMenu(isAdminArea.value ? adminMenu : farmMenu).map((item) => ({
+    ...item,
+    badge: item.path === '/alerts' || item.path === '/admin/alerts' ? ui.pendingAlerts : undefined,
+  })),
+)
+
+const roleLabel = computed(() => (auth.isAdmin ? '平台管理员' : '养殖户'))
+
+const weatherInfo = computed(() => {
+  if (!weather.value) return null
+  return { temp: weather.value.temperature, text: weather.value.text, icon: weather.value.icon }
+})
+
+/* ---------------- 公告轮播 ---------------- */
+const dismissed = ref<number[]>([])
+const noticeList = computed(() => ui.notices.filter((item) => !dismissed.value.includes(item.id)))
 const noticeIndex = ref(0)
 const noticePaused = ref(false)
 const currentNotice = computed(
@@ -50,67 +67,26 @@ function nextNotice() {
   if (total > 1) noticeIndex.value = (noticeIndex.value + 1) % total
 }
 
-function prevNotice() {
-  const total = noticeList.value.length
-  if (total > 1) noticeIndex.value = (noticeIndex.value - 1 + total) % total
-}
-
 function closeNotice() {
   const current = currentNotice.value
   if (!current) return
-  dismissedNotices.value = [...dismissedNotices.value, current.id]
+  dismissed.value = [...dismissed.value, current.id]
   noticeIndex.value = 0
 }
 
-watch(noticeList, (list) => {
-  if (noticeIndex.value >= list.length) noticeIndex.value = 0
-})
-
-let noticeTimer: number | undefined
-let alertTimer: number | undefined
-
-/** 依赖"当前塘口"的页面；没有可用塘口时统一显示空状态 */
-const needsPond = computed(() => route.meta.needsPond === true)
-
-/* 侧栏分组折叠：点标题收起/展开，状态记在 localStorage */
-const GROUP_KEY = 'aquaguard.nav.collapsed'
-const collapsedGroups = ref<string[]>(readCollapsedGroups())
-function readCollapsedGroups(): string[] {
-  try {
-    const raw = localStorage.getItem(GROUP_KEY)
-    return raw ? (JSON.parse(raw) as string[]) : []
-  } catch {
-    return []
-  }
-}
-function isCollapsed(title: string) {
-  return collapsedGroups.value.includes(title)
-}
-function toggleGroup(title: string) {
-  collapsedGroups.value = isCollapsed(title)
-    ? collapsedGroups.value.filter((item) => item !== title)
-    : [...collapsedGroups.value, title]
-  try {
-    localStorage.setItem(GROUP_KEY, JSON.stringify(collapsedGroups.value))
-  } catch {
-    /* 隐私模式忽略 */
-  }
-}
-
-/** 有未确认告警时，「告警中心」整行标红 */
-function isAlertItem(path: string) {
-  return path === '/alerts' && ui.pendingAlerts > 0
-}
-
+/* ---------------- 交互 ---------------- */
 function activate(path: string) {
   router.push(path)
-  ui.toggleSidebar(false)
 }
 
-async function switchPond(event: Event) {
+function switchPond(event: Event) {
   const id = Number((event.target as HTMLSelectElement).value)
   pondStore.select(id)
   realtime.switchPond(id)
+}
+
+async function loadWeather() {
+  weather.value = await weatherApi.current(activeId.value)
 }
 
 async function handleLogout() {
@@ -119,19 +95,23 @@ async function handleLogout() {
   router.replace('/login')
 }
 
-function toggleSidebar() {
-  ui.toggleSidebar()
-}
+/* ---------------- 生命周期 ---------------- */
+let noticeTimer: number | undefined
+let alertTimer: number | undefined
 
 onMounted(async () => {
   await Promise.all([pondStore.load(), ui.loadNotices()])
+  await ui.loadPendingAlerts()
+
+  if (isFarmArea.value) {
+    realtime.start(activeId.value)
+    void loadWeather()
+  }
+
   noticeTimer = window.setInterval(() => {
     if (!noticePaused.value) nextNotice()
   }, 6000)
-
-  await ui.loadPendingAlerts()
-  alertTimer = window.setInterval(() => ui.loadPendingAlerts(), 30000)
-  if (isFarmArea.value) realtime.start(activeId.value)
+  alertTimer = window.setInterval(() => void ui.loadPendingAlerts(), 30000)
 })
 
 onBeforeUnmount(() => {
@@ -147,7 +127,6 @@ watch(
       realtime.stop()
       return
     }
-    // 从管理端回到养殖端时数据还在，但轮询已停，需要重新拉起
     if (!realtime.running) realtime.start(activeId.value)
   },
 )
@@ -155,314 +134,295 @@ watch(
 watch(
   () => pondStore.activeId,
   (id) => {
-    if (isFarmArea.value && id) realtime.switchPond(id)
+    if (!isFarmArea.value || !id) return
+    realtime.switchPond(id)
+    void loadWeather()
   },
 )
 </script>
 
 <template>
   <div class="shell">
-    <aside class="sidebar" :class="{ 'is-open': ui.sidebarOpen }">
-      <div class="brand">
-        <img class="brand-mark" src="/assets/aquaguard-mark.svg" alt="AquaGuard" />
-        <div>
-          <div class="brand-name">AquaGuard</div>
-          <div class="brand-sub">鱼塘溶氧管理</div>
-        </div>
-      </div>
+    <BackgroundArt />
 
-      <nav class="nav">
-        <div
-          v-for="group in menu"
-          :key="group.title"
-          class="nav-group"
-          :class="{ 'is-collapsed': isCollapsed(group.title) }"
-        >
-          <button
-            type="button"
-            class="nav-group-title"
-            :aria-expanded="!isCollapsed(group.title)"
-            @click="toggleGroup(group.title)"
-          >
-            <span>{{ group.title }}</span>
-            <AppIcon class="nav-caret" name="chevron" :size="12" />
-          </button>
-          <div class="nav-items">
-            <a
-              v-for="item in group.items"
-              :key="item.path"
-              class="nav-link"
-              :class="{ 'is-active': route.path === item.path, 'is-alert': isAlertItem(item.path) }"
-              @click="activate(item.path)"
-            >
-              <AppIcon :name="item.icon" />
-              <span>{{ item.label }}</span>
-              <span v-if="isAlertItem(item.path)" class="nav-badge">{{ ui.pendingAlerts > 99 ? '99+' : ui.pendingAlerts }}</span>
-            </a>
-          </div>
-        </div>
-      </nav>
-
-      <div class="sidebar-foot">
-        <button class="user-card" type="button" title="查看个人信息" @click="profileOpen = true">
-          <div class="avatar">{{ initial }}</div>
-          <div class="grow" style="min-width: 0">
-            <div class="truncate strong" style="font-size: 13px">{{ auth.displayName }}</div>
-            <div class="small muted">{{ roleLabel }}</div>
-          </div>
-          <AppIcon name="chevron" class="user-card-arrow" :size="13" />
-        </button>
-        <button class="btn btn-ghost btn-sm" title="退出登录" @click="handleLogout">
-          <AppIcon name="logout" />
-        </button>
-      </div>
-
-    </aside>
-
-    <div v-if="ui.sidebarOpen" class="sidebar-mask" @click="ui.toggleSidebar(false)" />
+    <TechSidebar
+      :items="menuItems"
+      :active-path="route.path"
+      :collapsed="collapsed"
+      @item-click="activate($event.path)"
+      @toggle-collapse="collapsed = !collapsed"
+    />
 
     <div class="main">
-      <header class="topbar">
-        <button class="btn btn-ghost btn-sm menu-btn" @click="toggleSidebar">
-          <AppIcon name="list" />
-        </button>
-
-        <div v-if="isFarmArea && ponds.length" class="pond-picker">
-          <AppIcon name="waves" :size="14" />
-          <select :value="activeId ?? undefined" @change="switchPond">
-            <option v-for="pond in ponds" :key="pond.id" :value="pond.id">
-              {{ pond.pondName }}
-            </option>
-          </select>
-        </div>
-
-        <div class="grow" />
-
-        <WeatherChip v-if="isFarmArea" :pond-id="activeId" />
-
-        <div v-if="isFarmArea" class="row small muted hide-sm">
-          <span class="pill" :data-tone="online ? 'success' : 'danger'">
-            <i class="dot" :class="{ 'is-live': online }" />
-            {{ online ? '实时' : '离线' }}
-          </span>
-          <span class="mono">{{ pondClock }}</span>
-        </div>
-
-        <button
-          class="btn btn-ghost btn-sm"
-          title="立即刷新"
-          :disabled="!isFarmArea"
-          @click="realtime.refresh(activeId)"
-        >
-          <AppIcon name="refresh" />
-        </button>
-
-        <button class="btn btn-ghost btn-sm" title="数据大屏" @click="activate('/screen')">
-          <AppIcon name="monitor" />
-        </button>
-      </header>
+      <TechHeader
+        :title="pageTitle"
+        :subtitle="pageSubtitle"
+        :weather="isFarmArea ? weatherInfo : null"
+        :pending-alerts="ui.pendingAlerts"
+        :user-name="auth.displayName"
+        :user-role="roleLabel"
+        @refresh="realtime.refresh(activeId)"
+        @alerts="activate(isAdminArea ? '/admin/alerts' : '/alerts')"
+        @settings="activate(isAdminArea ? '/admin/settings' : '/settings')"
+        @user="profileOpen = true"
+      >
+        <template v-if="isFarmArea && ponds.length" #leading>
+          <label class="pond-picker">
+            <AppIcon name="waves" :size="17" />
+            <select :value="activeId ?? undefined" @change="switchPond">
+              <option v-for="pond in ponds" :key="pond.id" :value="pond.id">
+                {{ pond.pondName }}
+              </option>
+            </select>
+            <span class="link-state" :class="{ live: online }">
+              {{ online ? '实时' : '离线' }}
+            </span>
+          </label>
+        </template>
+      </TechHeader>
 
       <div
         v-if="currentNotice"
         class="notice"
-        :data-tone="currentNotice.level"
+        :data-level="currentNotice.level"
         @mouseenter="noticePaused = true"
         @mouseleave="noticePaused = false"
       >
-        <AppIcon name="megaphone" :size="14" />
-        <strong>{{ currentNotice.title }}</strong>
-        <span :key="currentNotice.id" class="truncate grow notice-text">{{ currentNotice.content }}</span>
-
-        <div v-if="noticeList.length > 1" class="notice-nav">
-          <button class="notice-arrow" title="上一条" @click="prevNotice">
-            <AppIcon name="chevron" class="flip" :size="12" />
-          </button>
-          <span class="notice-dots">
-            <i
-              v-for="(item, index) in noticeList"
-              :key="item.id"
-              :class="{ 'is-active': index === noticeIndex }"
-              @click="noticeIndex = index"
-            />
-          </span>
-          <button class="notice-arrow" title="下一条" @click="nextNotice">
-            <AppIcon name="chevron" :size="12" />
-          </button>
-        </div>
-
-        <button class="btn btn-ghost btn-sm" title="关闭这条" @click="closeNotice">
-          <AppIcon name="close" :size="13" />
+        <AppIcon class="notice-icon" name="megaphone" :size="17" />
+        <strong class="notice-title">{{ currentNotice.title }}</strong>
+        <span class="notice-text">{{ currentNotice.content }}</span>
+        <button v-if="noticeList.length > 1" type="button" class="notice-btn" @click="nextNotice">
+          <AppIcon name="chevron" :size="14" />
+        </button>
+        <button type="button" class="notice-btn" @click="closeNotice">
+          <AppIcon name="close" :size="14" />
         </button>
       </div>
 
       <main class="content">
-        <div class="page-head">
-          <div>
-            <h1 class="page-title">{{ title }}</h1>
-            <p v-if="sub" class="page-sub">{{ sub }}</p>
-          </div>
-          <div class="row wrap">
-            <slot name="actions" />
-          </div>
-        </div>
-
         <NoPondState v-if="needsPond && !hasActivePonds" />
         <router-view v-else v-slot="{ Component }">
           <component :is="Component" :key="activePond?.id ?? 'none'" />
         </router-view>
       </main>
+
+      <footer class="foot">
+        <div class="foot-left">
+          <span class="dot" :class="{ live: online }" />
+          <span>{{ online ? '实时连接' : '离线' }}</span>
+          <span v-if="live" class="mono">鱼塘时间 {{ clockTime(live.pondTime) }}</span>
+        </div>
+        <div class="foot-right">
+          <span>AquaGuard · 智慧鱼塘</span>
+          <button type="button" class="foot-btn" @click="handleLogout">退出登录</button>
+        </div>
+      </footer>
     </div>
 
-    <!-- 固定层放在 shell 末尾：侧栏在窄屏有 transform，会把 fixed 子元素一起拽走 -->
     <ProfileDrawer v-model="profileOpen" />
     <AgentFab v-if="!auth.isAdmin" />
   </div>
 </template>
 
 <style scoped>
-.nav-group {
+.shell {
+  position: relative;
+  display: flex;
+  min-height: 100vh;
+  color: var(--ink);
+}
+
+.main {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
 }
 
-.menu-btn {
-  display: none;
-}
-
+/* ---------- 塘口切换 ---------- */
 .pond-picker {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  color: var(--ink-2);
+  gap: 8px;
+  height: 42px;
+  padding: 0 13px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--primary-strong);
+  flex-shrink: 0;
 }
 
 .pond-picker select {
+  max-width: 190px;
   border: none;
   background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
   outline: none;
-  font-size: 13px;
-  max-width: 220px;
   cursor: pointer;
 }
 
+.link-state {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-3);
+}
+
+.link-state.live {
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+/* ---------- 公告 ---------- */
 .notice {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 28px;
-  font-size: 13px;
-  background: var(--info-soft);
-  color: var(--info);
-  border-bottom: 1px solid var(--border);
+  margin: 16px 24px 0;
+  padding: 11px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(11, 145, 205, 0.18);
+  background: rgba(226, 243, 251, 0.9);
+  font-size: 14px;
+  color: var(--ink-2);
 }
 
-.notice[data-tone='warn'] {
+.notice[data-level='warn'] {
+  border-color: rgba(217, 138, 16, 0.25);
   background: var(--warning-soft);
-  color: var(--warning);
 }
 
-/* 公告轮播：切条时淡入，右侧箭头 + 圆点 */
+.notice-icon {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.notice-title {
+  color: var(--ink);
+  white-space: nowrap;
+}
+
 .notice-text {
-  animation: notice-in 0.32s ease;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-@keyframes notice-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.notice-nav {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-}
-
-.notice-arrow {
+.notice-btn {
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
   border: none;
-  border-radius: 50%;
-  background: none;
-  color: inherit;
-  opacity: 0.65;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--ink-2);
   cursor: pointer;
-  transition: opacity 0.15s, background 0.15s;
+  transition: background var(--tech-transition-fast);
 }
 
-.notice-arrow:hover {
-  opacity: 1;
-  background: rgba(255, 255, 255, 0.5);
+.notice-btn:hover {
+  background: #fff;
+  color: var(--primary-strong);
 }
 
-.notice-arrow .flip {
-  transform: rotate(90deg);
+.content {
+  flex: 1;
+  padding: 16px 24px 24px;
+  min-width: 0;
 }
 
-.notice-dots {
+/* ---------- 状态栏 ---------- */
+.foot {
   display: flex;
   align-items: center;
-  gap: 4px;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--muted);
 }
 
-.notice-dots i {
-  width: 6px;
-  height: 6px;
+.foot-left,
+.foot-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: currentColor;
-  opacity: 0.32;
+  background: var(--muted);
+}
+
+.dot.live {
+  background: var(--success);
+  box-shadow: 0 0 0 3px rgba(23, 166, 115, 0.15);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.foot-btn {
+  padding: 4px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 13px;
   cursor: pointer;
-  transition: opacity 0.2s, width 0.2s;
+  transition: all var(--tech-transition-fast);
 }
 
-.notice-dots i.is-active {
-  opacity: 1;
-  width: 14px;
-  border-radius: 3px;
+.foot-btn:hover {
+  background: #fff;
+  border-color: var(--border-strong);
+  color: var(--ink);
 }
 
-.sidebar-mask {
-  position: fixed;
-  inset: 0;
-  background: rgba(13, 43, 49, 0.32);
-  z-index: 40;
+@media (max-width: 960px) {
+  .shell {
+    flex-direction: column;
+  }
+
+  .notice {
+    margin: 12px 16px 0;
+  }
+
+  .content {
+    padding: 12px 16px 20px;
+  }
+
+  .foot {
+    padding: 12px 16px;
+  }
 }
 
-@media (max-width: 860px) {
-  .menu-btn {
-    display: inline-flex;
-  }
-  .sidebar {
-    position: fixed;
-    z-index: 50;
-    left: 0;
-    top: 0;
-    transform: translateX(-100%);
-    transition: transform 0.2s ease;
-    box-shadow: var(--shadow-md);
-  }
-  .sidebar.is-open {
-    transform: none;
-  }
-  .hide-sm {
+@media (max-width: 620px) {
+  .notice-text {
     display: none;
   }
-  .notice {
-    padding: 9px 16px;
+
+  .foot {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
   }
 }
 </style>

@@ -50,7 +50,7 @@ async function submit() {
       phone: form.phone.trim(),
     })
     await auth.fetchMe()
-    await router.replace(auth.isAdmin ? '/admin/overview' : '/dashboard')
+    await router.replace(auth.isAdmin ? '/admin/overview' : '/overview')
   } catch (e) {
     message.value = (e as Error).message
   } finally {

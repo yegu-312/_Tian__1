@@ -2,18 +2,9 @@ export interface MenuItem {
   path: string
   label: string
   icon: string
-  description?: string
-  needsPond?: boolean
-  disabled?: boolean
   badge?: number
   /** 扁平化后用于侧栏分组标题 */
   group?: string
-}
-
-export interface MenuGroup {
-  title: string
-  icon?: string
-  items: MenuItem[]
 }
 
 export interface MenuGroup {
@@ -80,3 +71,8 @@ export const adminMenu: MenuGroup[] = [
     ],
   },
 ]
+
+/** 侧栏按扁平列表渲染，分组标题挂在每一项的 group 上 */
+export function flattenMenu(groups: MenuGroup[]): MenuItem[] {
+  return groups.flatMap((group) => group.items.map((item) => ({ ...item, group: group.title })))
+}

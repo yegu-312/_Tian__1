@@ -1,16 +1,11 @@
 <script setup lang="ts">
-/* ==== AquaGuard · 科技主题顶栏 ====
+/* ==== AquaGuard · 顶栏 ====
  * 纯展示组件：时间由自身驱动，其余信息全部由父级传入，不做任何模拟数据。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import dayjs from 'dayjs'
 import 'dayjs/locale/zh-cn'
-
-interface LocationInfo {
-  city: string
-  district: string
-  farm: string
-}
+import AppIcon from '@/components/base/AppIcon.vue'
 
 interface WeatherInfo {
   temp: number
@@ -21,23 +16,19 @@ interface WeatherInfo {
 interface Props {
   title?: string
   subtitle?: string
-  location?: LocationInfo | null
   weather?: WeatherInfo | null
   pendingAlerts?: number
   userName?: string
   userRole?: string
-  showActions?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   title: '',
   subtitle: '',
-  location: null,
   weather: null,
   pendingAlerts: 0,
   userName: '',
   userRole: '',
-  showActions: true,
 })
 
 const emit = defineEmits<{
@@ -53,7 +44,7 @@ const now = ref(dayjs())
 let timer: number | undefined
 
 const clock = computed(() => now.value.format('HH:mm:ss'))
-const calendar = computed(() => now.value.format('YYYY年M月D日 dddd'))
+const calendar = computed(() => now.value.format('M月D日 ddd'))
 
 const userInitial = computed(() => props.userName.slice(0, 1) || '—')
 const alertBadge = computed(() => (props.pendingAlerts > 99 ? '99+' : String(props.pendingAlerts)))
@@ -68,54 +59,47 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <header class="tech-header">
-    <div class="header-glow" />
-
-    <div class="header-left">
-      <div class="header-title">
-        <h1 class="title-text">{{ title }}</h1>
-        <p v-if="subtitle" class="title-sub">{{ subtitle }}</p>
-      </div>
-      <slot name="leading" />
+  <header class="header">
+    <div class="heading">
+      <h1>{{ title }}</h1>
+      <p v-if="subtitle">{{ subtitle }}</p>
     </div>
 
-    <div class="header-right">
-      <div v-if="location" class="info-chip">
-        <span class="chip-icon">📍</span>
-        <div class="chip-text">
-          <span class="chip-main">{{ location.city }}{{ location.district }}</span>
-          <span class="chip-sub">{{ location.farm }}</span>
+    <slot name="leading" />
+
+    <div class="tools">
+      <div v-if="weather" class="chip">
+        <AppIcon class="chip-icon" :name="weather.icon" :size="18" />
+        <div class="chip-body">
+          <span class="chip-main">{{ Math.round(weather.temp) }}°C</span>
+          <span class="chip-sub">{{ weather.text }}</span>
         </div>
       </div>
 
-      <div v-if="weather" class="info-chip">
-        <span class="chip-icon">{{ weather.icon }}</span>
-        <div class="chip-text">
-          <span class="chip-main">{{ Math.round(weather.temp) }}° {{ weather.text }}</span>
-          <span class="chip-sub">实时天气</span>
-        </div>
-      </div>
-
-      <div class="info-chip clock">
+      <div class="chip">
         <span class="live-dot" />
-        <div class="chip-text">
+        <div class="chip-body">
           <span class="chip-main mono">{{ clock }}</span>
           <span class="chip-sub">{{ calendar }}</span>
         </div>
       </div>
 
-      <div v-if="showActions" class="actions">
-        <button class="icon-btn" title="刷新数据" @click="emit('refresh')">⟳</button>
-        <button class="icon-btn" title="告警中心" @click="emit('alerts')">
-          🔔
+      <div class="actions">
+        <button type="button" class="icon-btn" title="刷新数据" @click="emit('refresh')">
+          <AppIcon name="refresh" :size="18" />
+        </button>
+        <button type="button" class="icon-btn" title="告警中心" @click="emit('alerts')">
+          <AppIcon name="bell" :size="18" />
           <span v-if="pendingAlerts > 0" class="badge">{{ alertBadge }}</span>
         </button>
-        <button class="icon-btn" title="系统设置" @click="emit('settings')">⚙</button>
+        <button type="button" class="icon-btn" title="系统设置" @click="emit('settings')">
+          <AppIcon name="sliders" :size="18" />
+        </button>
       </div>
 
-      <button class="user-chip" type="button" @click="emit('user')">
+      <button type="button" class="user" @click="emit('user')">
         <span class="avatar">{{ userInitial }}</span>
-        <span class="user-text">
+        <span class="user-body">
           <span class="user-name">{{ userName }}</span>
           <span class="user-role">{{ userRole }}</span>
         </span>
@@ -125,184 +109,173 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.tech-header {
-  position: relative;
+.header {
+  position: sticky;
+  top: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--tech-space-lg);
-  height: 72px;
-  padding: 0 var(--tech-space-xl);
-  background: var(--tech-bg-surface);
-  border-bottom: var(--tech-border-primary);
-  z-index: 10;
+  gap: 16px;
+  min-height: 68px;
+  padding: 0 24px;
+  background: var(--topbar);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--border);
+  z-index: 15;
 }
 
-.header-glow {
-  position: absolute;
-  inset: auto 0 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(100, 255, 218, 0.25), transparent);
-  pointer-events: none;
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: var(--tech-space-lg);
+.heading {
   min-width: 0;
+  flex-shrink: 1;
 }
 
-.title-text {
+.heading h1 {
   margin: 0;
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: 0.3px;
-  color: var(--tech-text-primary);
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.title-sub {
-  margin: 3px 0 0;
-  font-size: 12px;
-  color: var(--tech-text-tertiary);
+.heading p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.header-right {
+.tools {
   display: flex;
   align-items: center;
-  gap: var(--tech-space-sm);
+  gap: 10px;
+  margin-left: auto;
   flex-shrink: 0;
 }
 
-.info-chip {
+.chip {
   display: flex;
   align-items: center;
-  gap: var(--tech-space-sm);
-  padding: 6px 12px;
-  border-radius: var(--tech-radius-md);
-  background: rgba(255, 255, 255, 0.03);
-  border: var(--tech-border-primary);
+  gap: 8px;
+  height: 42px;
+  padding: 0 13px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.7);
 }
 
 .chip-icon {
-  font-size: 15px;
-  line-height: 1;
+  color: var(--primary);
 }
 
-.chip-text {
+.chip-body {
   display: flex;
   flex-direction: column;
   line-height: 1.25;
 }
 
 .chip-main {
-  font-size: 13px;
-  color: var(--tech-text-primary);
-  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .chip-sub {
-  font-size: 10.5px;
-  color: var(--tech-text-tertiary);
-  white-space: nowrap;
+  font-size: 11px;
+  color: var(--muted);
 }
 
 .mono {
-  font-family: var(--tech-font-mono);
-  letter-spacing: 0.5px;
+  font-family: var(--font-mono);
+  letter-spacing: 0.3px;
 }
 
 .live-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: var(--tech-success);
-  box-shadow: 0 0 8px var(--tech-success);
-  animation: live-pulse 2s ease-in-out infinite;
+  background: var(--success);
+  box-shadow: 0 0 0 3px rgba(23, 166, 115, 0.16);
+  animation: tech-pulse 2.2s ease-in-out infinite;
 }
 
 .actions {
   display: flex;
-  align-items: center;
   gap: 6px;
-  margin: 0 4px;
 }
 
 .icon-btn {
   position: relative;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: var(--tech-radius-md);
-  border: var(--tech-border-primary);
-  background: rgba(255, 255, 255, 0.03);
-  color: var(--tech-text-secondary);
-  font-size: 14px;
+  width: 42px;
+  height: 42px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--ink-2);
   cursor: pointer;
   transition: all var(--tech-transition-fast);
 }
 
 .icon-btn:hover {
-  color: var(--tech-text-primary);
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(100, 255, 218, 0.28);
+  color: var(--primary-strong);
+  border-color: rgba(11, 145, 205, 0.35);
+  background: #fff;
 }
 
 .badge {
   position: absolute;
-  top: -5px;
-  right: -5px;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
-  border-radius: 9px;
-  background: var(--tech-error);
-  border: 2px solid var(--tech-bg-surface);
+  top: -6px;
+  right: -6px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--danger);
+  border: 2px solid #fff;
   color: #fff;
   font-size: 10px;
-  font-weight: 600;
-  line-height: 13px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
 }
 
-.user-chip {
+.user {
   display: flex;
   align-items: center;
-  gap: var(--tech-space-sm);
-  padding: 5px 12px 5px 6px;
-  border-radius: var(--tech-radius-md);
-  border: var(--tech-border-primary);
-  background: rgba(255, 255, 255, 0.03);
-  color: inherit;
+  gap: 9px;
+  height: 42px;
+  padding: 0 13px 0 6px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.7);
   font-family: inherit;
   cursor: pointer;
   transition: all var(--tech-transition-fast);
 }
 
-.user-chip:hover {
-  background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(100, 255, 218, 0.28);
+.user:hover {
+  border-color: rgba(11, 145, 205, 0.35);
+  background: #fff;
 }
 
 .avatar {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--tech-primary), var(--tech-accent));
+  background: linear-gradient(140deg, var(--primary), var(--accent));
   color: #fff;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 700;
 }
 
-.user-text {
+.user-body {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -310,55 +283,52 @@ onBeforeUnmount(() => {
 }
 
 .user-name {
-  font-size: 12.5px;
-  color: var(--tech-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
   white-space: nowrap;
 }
 
 .user-role {
-  font-size: 10.5px;
-  color: var(--tech-text-tertiary);
+  font-size: 11px;
+  color: var(--muted);
   white-space: nowrap;
 }
 
-@keyframes live-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.45;
-  }
-}
-
-@media (max-width: 1400px) {
-  .info-chip:nth-child(1) {
+@media (max-width: 1320px) {
+  .chip {
     display: none;
   }
 }
 
-@media (max-width: 1100px) {
-  .info-chip {
-    display: none;
+@media (max-width: 960px) {
+  .header {
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    gap: 10px;
   }
-  .user-text {
-    display: none;
-  }
-}
 
-@media (max-width: 720px) {
-  .tech-header {
-    height: auto;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--tech-space-md);
-    padding: var(--tech-space-md);
+  .heading h1 {
+    font-size: 18px;
   }
-  .header-right {
+
+  .tools {
+    width: 100%;
     justify-content: space-between;
   }
-  .actions {
-    order: -1;
+
+  .chip {
+    display: flex;
+  }
+
+  .user-body {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .chip {
+    display: none;
   }
 }
 </style>
