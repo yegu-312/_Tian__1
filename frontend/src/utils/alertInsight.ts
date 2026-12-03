@@ -75,6 +75,22 @@ const insights: Record<string, AlertInsight> = {
     impact: '氨氮偏高会损伤鱼虾鳃组织，降低摄食和抗病能力。',
     actions: ['适量换水', '开启增氧机促进氨氮转化', '减少投喂并复测氨氮'],
   },
+  intrusion: {
+    metric: 'other',
+    metricLabel: '人员闯入',
+    icon: 'camera',
+    rule: '监控区域检测到非工作人员',
+    impact: '可能存在偷捕、破坏设备或人员落水风险，需要立即核实。',
+    actions: ['查看实时画面确认人员身份', '联系现场负责人处置', '必要时保存截图并报警'],
+  },
+  drowning_risk: {
+    metric: 'other',
+    metricLabel: '水域安全',
+    icon: 'waves',
+    rule: '水域内人员连续停留',
+    impact: '人员可能落水或在水域内停留过久，存在溺水风险。',
+    actions: ['立即查看实时画面', '联系现场人员前往水域确认', '必要时启动应急救援'],
+  },
 }
 
 export function alertInsight(alertType: string): AlertInsight {

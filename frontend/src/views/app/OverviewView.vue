@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRealtimeStore } from '@/stores/realtime'
 import { usePondStore } from '@/stores/pond'
 import { useUiStore } from '@/stores/ui'
 import { aeratorApi, clockApi, electricityApi } from '@/api/farm'
-import type { Alert, DetectionBox, ElectricityCost, IntrusionResult } from '@/api/types'
+import type { Alert, ElectricityCost } from '@/api/types'
 import { alertApi } from '@/api/farm'
-import { visionApi } from '@/api/vision'
+import IntrusionMonitor from '@/components/vision/IntrusionMonitor.vue'
 import { buildDoOption } from '@/utils/charts'
 import { alertTone, clockTime, dateTime, doLevel, doTone, money, num } from '@/utils/format'
 import EChart from '@/components/base/EChart.vue'
@@ -24,13 +24,6 @@ const showPrediction = ref(true)
 const busy = ref(false)
 const alerts = ref<Alert[]>([])
 const cost = ref<ElectricityCost | null>(null)
-
-const visionInput = ref<HTMLInputElement | null>(null)
-const visionPreview = ref('')
-const visionResult = ref<IntrusionResult | null>(null)
-const visionLoading = ref(false)
-const visionError = ref('')
-let visionObjectUrl = ''
 
 const chartOption = computed(() =>
   live.value ? buildDoOption(live.value, { showPrediction: showPrediction.value }) : {},
@@ -86,50 +79,6 @@ async function setSpeed(value: number) {
     ui.error((e as Error).message)
   }
 }
-
-function pickVisionFile() {
-  visionInput.value?.click()
-}
-
-async function onVisionFile(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-
-  if (visionObjectUrl) URL.revokeObjectURL(visionObjectUrl)
-  visionObjectUrl = URL.createObjectURL(file)
-  visionPreview.value = visionObjectUrl
-  visionResult.value = null
-  visionError.value = ''
-  visionLoading.value = true
-  try {
-    visionResult.value = await visionApi.detect(file, pondStore.activeId ?? undefined)
-  } catch (e) {
-    visionError.value = (e as Error).message
-  } finally {
-    visionLoading.value = false
-    input.value = ''
-  }
-}
-
-function boxStyle(box: DetectionBox) {
-  const result = visionResult.value
-  if (!result) return {}
-  return {
-    left: `${(box.x / result.imageWidth) * 100}%`,
-    top: `${(box.y / result.imageHeight) * 100}%`,
-    width: `${(box.width / result.imageWidth) * 100}%`,
-    height: `${(box.height / result.imageHeight) * 100}%`,
-  }
-}
-
-function confidenceText(value: number) {
-  return `${Math.round(value * 100)}%`
-}
-
-onBeforeUnmount(() => {
-  if (visionObjectUrl) URL.revokeObjectURL(visionObjectUrl)
-})
 
 onMounted(loadSide)
 </script>
@@ -280,85 +229,7 @@ onMounted(loadSide)
       </div>
     </div>
 
-    <section class="card vision-card">
-      <div class="card-head">
-        <div class="card-title">
-          <AppIcon name="camera" :size="15" /> 智能入侵识别
-          <span class="tag">YOLOv8n</span>
-        </div>
-        <div class="toolbar">
-          <span class="small muted">人员检测 · 自动标框</span>
-          <button class="btn btn-primary btn-sm" :disabled="visionLoading" @click="pickVisionFile">
-            <AppIcon name="camera" :size="13" />
-            {{ visionLoading ? '识别中…' : '选择抓拍' }}
-          </button>
-        </div>
-      </div>
-      <div class="card-body">
-        <div class="vision-grid">
-          <div class="vision-stage">
-            <img v-if="visionPreview" :src="visionPreview" alt="鱼塘抓拍" />
-            <template v-if="visionResult">
-              <div
-                v-for="(box, index) in visionResult.detections"
-                :key="index"
-                class="vision-box"
-                :style="boxStyle(box)"
-              >
-                <span>{{ box.label }} {{ confidenceText(box.confidence) }}</span>
-              </div>
-            </template>
-            <div v-if="!visionPreview" class="vision-empty">
-              <AppIcon name="camera" :size="28" />
-              <strong>等待抓拍</strong>
-              <span>上传鱼塘周边的抓拍图，识别人员闯入</span>
-            </div>
-            <div v-if="visionLoading" class="vision-loading">
-              <span class="spinner" /> 正在分析画面…
-            </div>
-          </div>
-
-          <div class="vision-side">
-            <div class="vision-status">
-              <span
-                class="pill"
-                :data-tone="visionResult ? (visionResult.intrusion ? 'danger' : 'success') : 'muted'"
-              >
-                <i class="dot" />
-                {{ visionResult ? (visionResult.intrusion ? '检测到人员' : '未发现人员') : '等待抓拍' }}
-              </span>
-              <p v-if="visionResult">
-                本次识别到 <b>{{ visionResult.personCount }}</b> 人，推理耗时
-                <b class="mono">{{ visionResult.elapsedMs }} ms</b>。
-              </p>
-              <p v-else>选择一张鱼塘周边抓拍图，模型会识别人员并标出位置。</p>
-            </div>
-
-            <div v-if="visionResult" class="vision-metrics">
-              <div><span>识别模型</span><b>{{ visionResult.model }}</b></div>
-              <div><span>检测人数</span><b>{{ visionResult.personCount }} 人</b></div>
-              <div><span>推理耗时</span><b class="mono">{{ visionResult.elapsedMs }} ms</b></div>
-            </div>
-
-            <p v-if="visionError" class="vision-error">{{ visionError }}</p>
-            <p class="small muted">
-              基于 YOLOv8n 预训练模型，仅对人员目标进行识别；发现人员时会在画面中标记位置。
-            </p>
-            <button class="btn" style="align-self: flex-start" @click="pickVisionFile">
-              {{ visionResult ? '重新识别' : '上传抓拍图' }}
-            </button>
-          </div>
-        </div>
-      </div>
-      <input
-        ref="visionInput"
-        type="file"
-        accept="image/*"
-        capture="environment"
-        style="display: none"
-        @change="onVisionFile"
-      />
-    </section>
+    <IntrusionMonitor :pond-id="pondStore.activeId ?? undefined" />
 
     <div class="split-2">
       <section class="card">
@@ -411,154 +282,6 @@ onMounted(loadSide)
   display: grid;
   grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
   gap: 16px;
-}
-
-.vision-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(240px, 0.75fr);
-  gap: 18px;
-  align-items: center;
-}
-
-.vision-stage {
-  position: relative;
-  width: fit-content;
-  max-width: 100%;
-  min-height: 290px;
-  margin: 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background:
-    linear-gradient(135deg, rgba(9, 66, 78, 0.92), rgba(9, 44, 58, 0.98)),
-    repeating-linear-gradient(0deg, transparent 0 23px, rgba(126, 240, 200, 0.06) 23px 24px);
-}
-
-.vision-stage > img {
-  display: block;
-  max-width: 100%;
-  max-height: 460px;
-  width: auto;
-  height: auto;
-}
-
-.vision-box {
-  position: absolute;
-  border: 2px solid #ff625c;
-  border-radius: 3px;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35), 0 0 14px rgba(255, 98, 92, 0.45);
-  pointer-events: none;
-}
-
-.vision-box span {
-  position: absolute;
-  left: -2px;
-  top: -22px;
-  padding: 2px 6px;
-  border-radius: 3px 3px 0 0;
-  background: #ff625c;
-  color: #fff;
-  font-size: 11px;
-  line-height: 16px;
-  white-space: nowrap;
-}
-
-.vision-empty {
-  min-width: 360px;
-  min-height: 290px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: rgba(191, 233, 235, 0.62);
-  text-align: center;
-}
-
-.vision-empty strong {
-  color: #e3fbf7;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.vision-empty span {
-  font-size: 12px;
-}
-
-.vision-loading {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: #e3fbf7;
-  font-size: 13px;
-  background: rgba(4, 26, 36, 0.58);
-  backdrop-filter: blur(1px);
-}
-
-.vision-side {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.vision-status {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.vision-status p {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: 13px;
-  line-height: 1.65;
-}
-
-.vision-metrics {
-  display: grid;
-  gap: 7px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-}
-
-.vision-metrics div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 13px;
-}
-
-.vision-metrics span {
-  color: var(--muted);
-}
-
-.vision-metrics b {
-  color: var(--ink);
-  font-weight: 550;
-}
-
-.vision-error {
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--danger) 9%, transparent);
-  color: var(--danger);
-  font-size: 12px;
-}
-
-@media (max-width: 1080px) {
-  .vision-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .split-2 {

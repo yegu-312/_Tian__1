@@ -5,7 +5,8 @@ import { usePondStore } from '@/stores/pond'
 import { useUiStore } from '@/stores/ui'
 import { alertApi } from '@/api/farm'
 import type { Alert, PageResult } from '@/api/types'
-import { alertTone, dateTime, num } from '@/utils/format'
+import { alertTone, dateTime } from '@/utils/format'
+import { alertMetric } from '@/utils/alertMetric'
 import AppIcon from '@/components/base/AppIcon.vue'
 import AlertDetailDrawer from '@/components/base/AlertDetailDrawer.vue'
 
@@ -55,6 +56,10 @@ const typeGroups = [
   ]},
   { label: '氨氮', children: [
     { value: 'ammonia_high', label: '氨氮·偏高' },
+  ]},
+  { label: '安全', children: [
+    { value: 'intrusion', label: '人员·非工作人员闯入' },
+    { value: 'drowning_risk', label: '水域·溺水风险' },
   ]},
 ]
 
@@ -142,7 +147,7 @@ onMounted(load)
               <th>级别</th>
               <th>类型</th>
               <th>内容</th>
-              <th>溶氧</th>
+              <th>指标</th>
               <th>鱼塘时间</th>
               <th>状态</th>
               <th>操作</th>
@@ -159,7 +164,10 @@ onMounted(load)
               <td><span class="pill" :data-tone="alertTone(alert.level)">{{ alert.levelDesc }}</span></td>
               <td>{{ alert.alertTypeDesc }}</td>
               <td style="max-width: 320px">{{ alert.message }}</td>
-              <td class="num">{{ num(alert.doValue) }}</td>
+              <td class="metric-cell">
+                <div>{{ alertMetric(alert).label }}</div>
+                <div class="small muted mono">{{ alertMetric(alert).value }}</div>
+              </td>
               <td class="num">{{ dateTime(alert.pondTime) }}</td>
               <td>
                 <span class="pill" :data-tone="alert.status === 'pending' ? 'warning' : 'muted'">
@@ -200,6 +208,11 @@ onMounted(load)
 
 .row-link:hover {
   background: var(--surface-2, #f6fafb);
+}
+
+.metric-cell {
+  white-space: nowrap;
+  line-height: 1.5;
 }
 
 .pager {

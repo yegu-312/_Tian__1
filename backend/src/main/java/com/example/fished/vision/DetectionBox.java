@@ -7,6 +7,7 @@ public record DetectionBox(
         double width,
         double height,
         double confidence,
-        String label
+        String label,
+        boolean staff
 ) {
 }

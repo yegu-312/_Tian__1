@@ -3,7 +3,8 @@ import { computed, onMounted, ref } from 'vue'
 import { useUiStore } from '@/stores/ui'
 import { adminApi } from '@/api/admin'
 import type { Alert, PageResult } from '@/api/types'
-import { alertTone, dateTime, num } from '@/utils/format'
+import { alertTone, dateTime } from '@/utils/format'
+import { alertMetric } from '@/utils/alertMetric'
 import RegionFilter from '@/components/admin/RegionFilter.vue'
 import AlertDetailDrawer from '@/components/base/AlertDetailDrawer.vue'
 
@@ -121,7 +122,7 @@ onMounted(load)
               <th>鱼塘 / 地区</th>
               <th>类型</th>
               <th>内容</th>
-              <th>溶氧</th>
+              <th>指标</th>
               <th>鱼塘时间</th>
               <th>状态</th>
               <th>操作</th>
@@ -148,7 +149,10 @@ onMounted(load)
               </td>
               <td>{{ alert.alertTypeDesc }}</td>
               <td style="max-width: 320px">{{ alert.message }}</td>
-              <td class="num">{{ num(alert.doValue) }}</td>
+              <td class="metric-cell">
+                <div>{{ alertMetric(alert).label }}</div>
+                <div class="small muted mono">{{ alertMetric(alert).value }}</div>
+              </td>
               <td class="num">{{ dateTime(alert.pondTime) }}</td>
               <td>
                 <span class="pill" :data-tone="alert.status === 'pending' ? 'warning' : 'muted'">
@@ -215,6 +219,11 @@ onMounted(load)
 
 .page-size {
   width: 106px;
+}
+
+.metric-cell {
+  white-space: nowrap;
+  line-height: 1.5;
 }
 
 @media (max-width: 900px) {

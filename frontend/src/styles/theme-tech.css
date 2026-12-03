@@ -1,0 +1,420 @@
+/* ==========================================================================
+   智慧鱼塘科技主题设计系统
+   深色科技风格 + 流体动画 + 发光效果
+   ========================================================================== */
+
+:root[data-theme="tech"] {
+  /* ========== 基础颜色 ========== */
+  --tech-bg-primary: linear-gradient(135deg, #0a1a23 0%, #112a36 100%);
+  --tech-bg-secondary: linear-gradient(135deg, #0f2630 0%, #1a3847 100%);
+  --tech-bg-surface: linear-gradient(135deg, rgba(30, 60, 77, 0.8) 0%, rgba(26, 56, 71, 0.9) 100%);
+  --tech-bg-card: rgba(255, 255, 255, 0.05);
+  --tech-bg-hover: rgba(255, 255, 255, 0.08);
+  --tech-bg-active: rgba(255, 255, 255, 0.12);
+
+  /* ========== 文字颜色 ========== */
+  --tech-text-primary: rgba(255, 255, 255, 0.95);
+  --tech-text-secondary: rgba(255, 255, 255, 0.7);
+  --tech-text-tertiary: rgba(255, 255, 255, 0.5);
+  --tech-text-muted: rgba(255, 255, 255, 0.4);
+  --tech-text-on-primary: #ffffff;
+
+  /* ========== 边框与分割线 ========== */
+  --tech-border-primary: 1px solid rgba(255, 255, 255, 0.1);
+  --tech-border-secondary: 1px solid rgba(255, 255, 255, 0.06);
+  --tech-border-glow: 1px solid rgba(100, 255, 218, 0.3);
+  --tech-divider: rgba(255, 255, 255, 0.08);
+
+  /* ========== 数据状态色 ========== */
+  --tech-data-good: #00ff88;
+  --tech-data-warning: #ffaa00;
+  --tech-data-danger: #ff3366;
+  --tech-data-info: #00ccff;
+  --tech-data-flow: #64ffda;
+
+  /* ========== 主题色 ========== */
+  --tech-primary: #0e9488;
+  --tech-primary-light: #25b9a7;
+  --tech-primary-dark: #08766c;
+  --tech-accent: #6d63e0;
+  --tech-accent-light: #8a82ff;
+
+  /* ========== 功能色 ========== */
+  --tech-success: #00d68f;
+  --tech-warning: #ffb142;
+  --tech-error: #ff4757;
+  --tech-info: #2ed573;
+
+  /* ========== 发光效果 ========== */
+  --tech-glow-primary: 0 0 20px rgba(14, 148, 136, 0.5);
+  --tech-glow-success: 0 0 15px rgba(0, 214, 143, 0.4);
+  --tech-glow-warning: 0 0 15px rgba(255, 177, 66, 0.4);
+  --tech-glow-danger: 0 0 15px rgba(255, 71, 87, 0.4);
+  --tech-glow-info: 0 0 15px rgba(46, 213, 115, 0.4);
+  --tech-glow-accent: 0 0 15px rgba(109, 99, 224, 0.4);
+
+  /* ========== 阴影 ========== */
+  --tech-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 22px -14px rgba(0, 0, 0, 0.4);
+  --tech-shadow-md: 0 8px 32px rgba(0, 0, 0, 0.4);
+  --tech-shadow-lg: 0 20px 60px rgba(0, 0, 0, 0.5);
+  --tech-shadow-xl: 0 40px 80px rgba(0, 0, 0, 0.6);
+
+  /* ========== 圆角 ========== */
+  --tech-radius-sm: 8px;
+  --tech-radius-md: 12px;
+  --tech-radius-lg: 16px;
+  --tech-radius-xl: 24px;
+  --tech-radius-round: 50%;
+
+  /* ========== 间距 ========== */
+  --tech-space-xs: 4px;
+  --tech-space-sm: 8px;
+  --tech-space-md: 16px;
+  --tech-space-lg: 24px;
+  --tech-space-xl: 32px;
+  --tech-space-2xl: 48px;
+  --tech-space-3xl: 64px;
+
+  /* ========== 字体 ========== */
+  --tech-font-sans: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --tech-font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Mono', ui-monospace, monospace;
+
+  /* ========== 动画 ========== */
+  --tech-transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --tech-transition-normal: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  --tech-transition-slow: 400ms cubic-bezier(0.4, 0, 0.2, 1);
+  --tech-transition-bounce: 400ms cubic-bezier(0.68, -0.55, 0.265, 1.55);
+
+  /* ========== 层级 ========== */
+  --tech-z-dropdown: 100;
+  --tech-z-modal: 200;
+  --tech-z-tooltip: 300;
+  --tech-z-toast: 400;
+
+  color-scheme: dark;
+}
+
+/* ========== 数据状态类 ========== */
+[data-status="good"] {
+  --tech-status-color: var(--tech-data-good);
+  --tech-status-glow: var(--tech-glow-success);
+}
+
+[data-status="warning"] {
+  --tech-status-color: var(--tech-data-warning);
+  --tech-status-glow: var(--tech-glow-warning);
+}
+
+[data-status="danger"] {
+  --tech-status-color: var(--tech-data-danger);
+  --tech-status-glow: var(--tech-glow-danger);
+}
+
+[data-status="info"] {
+  --tech-status-color: var(--tech-data-info);
+  --tech-status-glow: var(--tech-glow-info);
+}
+
+/* ========== 全局样式重置 ========== */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--tech-font-sans);
+  background: var(--tech-bg-primary);
+  color: var(--tech-text-primary);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ========== 滚动条样式 ========== */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: var(--tech-radius-sm);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: var(--tech-radius-sm);
+  transition: background var(--tech-transition-fast);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* ========== 选择文本样式 ========== */
+::selection {
+  background-color: rgba(100, 255, 218, 0.3);
+  color: var(--tech-text-primary);
+}
+
+/* ========== 链接样式 ========== */
+a {
+  color: var(--tech-primary-light);
+  text-decoration: none;
+  transition: color var(--tech-transition-fast);
+  position: relative;
+}
+
+a:hover {
+  color: var(--tech-primary);
+}
+
+a::after {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  width: 0;
+  height: 1px;
+  background: currentColor;
+  transition: width var(--tech-transition-normal);
+}
+
+a:hover::after {
+  width: 100%;
+}
+
+/* ========== 按钮基础样式 ========== */
+.tech-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tech-space-sm);
+  padding: var(--tech-space-sm) var(--tech-space-lg);
+  border-radius: var(--tech-radius-md);
+  border: var(--tech-border-primary);
+  background: var(--tech-bg-card);
+  color: var(--tech-text-primary);
+  font-family: var(--tech-font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--tech-transition-normal);
+  position: relative;
+  overflow: hidden;
+}
+
+.tech-button:hover {
+  background: var(--tech-bg-hover);
+  border-color: rgba(255, 255, 255, 0.2);
+  transform: translateY(-1px);
+  box-shadow: var(--tech-shadow-md);
+}
+
+.tech-button:active {
+  transform: translateY(0);
+}
+
+.tech-button.primary {
+  background: var(--tech-primary);
+  border-color: var(--tech-primary);
+  color: var(--tech-text-on-primary);
+}
+
+.tech-button.primary:hover {
+  background: var(--tech-primary-light);
+  border-color: var(--tech-primary-light);
+  box-shadow: var(--tech-glow-primary);
+}
+
+/* ========== 卡片基础样式 ========== */
+.tech-card {
+  background: var(--tech-bg-card);
+  border: var(--tech-border-primary);
+  border-radius: var(--tech-radius-lg);
+  backdrop-filter: blur(10px);
+  transition: all var(--tech-transition-normal);
+  position: relative;
+  overflow: hidden;
+}
+
+.tech-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+}
+
+.tech-card:hover {
+  border-color: rgba(255, 255, 255, 0.15);
+  transform: translateY(-2px);
+  box-shadow: var(--tech-shadow-lg);
+}
+
+.tech-card.glow {
+  box-shadow: var(--tech-glow-primary);
+}
+
+/* ========== 输入框基础样式 ========== */
+.tech-input {
+  width: 100%;
+  padding: var(--tech-space-md) var(--tech-space-lg);
+  background: rgba(255, 255, 255, 0.05);
+  border: var(--tech-border-primary);
+  border-radius: var(--tech-radius-md);
+  color: var(--tech-text-primary);
+  font-family: var(--tech-font-sans);
+  font-size: 14px;
+  transition: all var(--tech-transition-fast);
+}
+
+.tech-input:focus {
+  outline: none;
+  border-color: var(--tech-primary);
+  box-shadow: 0 0 0 2px rgba(14, 148, 136, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.tech-input::placeholder {
+  color: var(--tech-text-tertiary);
+}
+
+/* ========== 表格基础样式 ========== */
+.tech-table {
+  width: 100%;
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+
+.tech-table th {
+  padding: var(--tech-space-md) var(--tech-space-lg);
+  text-align: left;
+  font-weight: 600;
+  color: var(--tech-text-secondary);
+  border-bottom: var(--tech-border-primary);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.tech-table td {
+  padding: var(--tech-space-md) var(--tech-space-lg);
+  border-bottom: var(--tech-border-secondary);
+}
+
+.tech-table tr:hover td {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.tech-table tr:last-child td {
+  border-bottom: none;
+}
+
+/* ========== 动画关键帧 ========== */
+@keyframes tech-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@keyframes tech-glow {
+  0%, 100% {
+    box-shadow: 0 0 5px currentColor;
+  }
+  50% {
+    box-shadow: 0 0 20px currentColor;
+  }
+}
+
+@keyframes tech-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes tech-shimmer {
+  0% {
+    background-position: -1000px 0;
+  }
+  100% {
+    background-position: 1000px 0;
+  }
+}
+
+.tech-pulse {
+  animation: tech-pulse 2s infinite;
+}
+
+.tech-glow {
+  animation: tech-glow 2s infinite;
+}
+
+.tech-float {
+  animation: tech-float 3s ease-in-out infinite;
+}
+
+/* ========== 实用类 ========== */
+.tech-glass {
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.tech-gradient-text {
+  background: linear-gradient(90deg, var(--tech-primary), var(--tech-accent));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.tech-data-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--tech-space-xs) var(--tech-space-md);
+  border-radius: var(--tech-radius-round);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.tech-data-badge[data-status="good"] {
+  background: rgba(0, 255, 136, 0.1);
+  color: var(--tech-data-good);
+}
+
+.tech-data-badge[data-status="warning"] {
+  background: rgba(255, 170, 0, 0.1);
+  color: var(--tech-data-warning);
+}
+
+.tech-data-badge[data-status="danger"] {
+  background: rgba(255, 51, 102, 0.1);
+  color: var(--tech-data-danger);
+}
+
+/* ========== 响应式断点 ========== */
+@media (max-width: 768px) {
+  :root[data-theme="tech"] {
+    --tech-space-lg: 16px;
+    --tech-space-xl: 24px;
+    --tech-radius-lg: 12px;
+  }
+
+  .tech-card {
+    border-radius: var(--tech-radius-md);
+  }
+}
+
+@media (max-width: 480px) {
+  :root[data-theme="tech"] {
+    --tech-space-md: 12px;
+    --tech-space-lg: 16px;
+  }
+}

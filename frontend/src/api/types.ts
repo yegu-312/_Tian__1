@@ -570,6 +570,7 @@ export interface DetectionBox {
   height: number
   confidence: number
   label: string
+  staff: boolean
 }
 
 export interface IntrusionResult {
@@ -580,4 +581,22 @@ export interface IntrusionResult {
   imageHeight: number
   elapsedMs: number
   model: string
+}
+
+export interface VisionStreamStatus {
+  running: boolean
+  message: string
+  image: string | null
+  imageWidth: number
+  imageHeight: number
+  detections: DetectionBox[]
+  personCount: number
+  staffCount: number
+  intruderCount: number
+  drowningRisk: boolean
+  intrusionAlert: boolean
+  drowningAlert: boolean
+  updatedAt: number
+  model: string
+  elapsedMs: number
 }

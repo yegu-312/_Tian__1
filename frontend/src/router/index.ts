@@ -1,7 +1,26 @@
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
+// 科技主题路由
+import { techRoutes, createTechRouterGuard } from './tech-routes'
+
 const routes: RouteRecordRaw[] = [
+  {
+    path: '/login',
+    name: 'login',
+    component: () => import('@/views/LoginView.vue'),
+    meta: { public: true, title: '登录' },
+  },
+  {
+    path: '/verify',
+    name: 'verify',
+    component: () => import('@/views/VerifyView.vue'),
+    meta: { requiresAuth: true, title: '实名认证' },
+  },
+  // 使用科技主题路由
+  ...techRoutes,
+  { path: '/:pathMatch(.*)*', redirect: '/dashboard' },
+]
   {
     path: '/login',
     name: 'login',
@@ -171,41 +190,27 @@ const router = createRouter({
   scrollBehavior: () => ({ top: 0 }),
 })
 
-router.beforeEach(async (to) => {
-  const auth = useAuthStore()
+// 使用科技主题路由守卫
+createTechRouterGuard(router)
 
-  // 刷新页面后先用后端会话校正本地缓存，避免拿着过期缓存进页面
-  if (!auth.verified && to.meta.requiresAuth) {
-    await auth.fetchMe()
+// 添加页面切换动画样式
+const style = document.createElement('style')
+style.textContent = `
+  .page-transition {
+    animation: page-fade 0.3s ease;
   }
 
-  if (to.meta.public) {
-    if (auth.isAuthenticated) {
-      return auth.isAdmin ? '/admin/overview' : '/overview'
+  @keyframes page-fade {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
     }
-    return true
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
-
-  if (to.meta.requiresAuth && !auth.isAuthenticated) {
-    return { path: '/login', query: { redirect: to.fullPath } }
-  }
-
-  // 未实名：除认证页外一律拦回，管理员不参与
-  if (auth.isAuthenticated && !auth.isAdmin && auth.user?.verified === false && to.path !== '/verify') {
-    return '/verify'
-  }
-
-  const roles = to.meta.roles as string[] | undefined
-  if (roles && !roles.includes(auth.user?.role ?? '')) {
-    return auth.isAdmin ? '/admin/overview' : '/overview'
-  }
-
-  return true
-})
-
-router.afterEach((to) => {
-  const title = (to.meta.title as string) || 'AquaGuard'
-  document.title = `${title} · AquaGuard`
-})
+`
+document.head.appendChild(style)
 
 export default router

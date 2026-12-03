@@ -2,6 +2,16 @@ export interface MenuItem {
   path: string
   label: string
   icon: string
+  description?: string
+  needsPond?: boolean
+  disabled?: boolean
+  badge?: number
+}
+
+export interface MenuGroup {
+  title: string
+  icon?: string
+  items: MenuItem[]
 }
 
 export interface MenuGroup {

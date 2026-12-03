@@ -5,8 +5,16 @@ import router from './router'
 import { onUnauthorized } from './api/client'
 import { useAuthStore } from './stores/auth'
 import { useRealtimeStore } from './stores/realtime'
+
+// 设计系统
 import './styles/tokens.css'
+import './styles/theme-tech.css'
 import './styles/base.css'
+
+// 日期库
+import { zhCN } from 'date-fns/locale'
+import { setDefaultOptions } from 'date-fns'
+setDefaultOptions({ locale: zhCN })
 
 const app = createApp(App)
 const pinia = createPinia()

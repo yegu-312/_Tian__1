@@ -205,7 +205,7 @@ public class IntrusionDetector {
                 }
                 candidates.add(new DetectionBox(
                         round2(left), round2(top), round2(right - left), round2(bottom - top),
-                        round3(bestScore), "人员"));
+                        round3(bestScore), "人员", false));
             }
             return candidates;
         } catch (BusinessException e) {

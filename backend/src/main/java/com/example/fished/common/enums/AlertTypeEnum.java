@@ -13,7 +13,9 @@ public enum AlertTypeEnum {
     TEMPERATURE_LOW("temperature_low","水温低于适宜下限"),
     PH_TOO_HIGH("ph_too_high","pH 高于适宜上限"),
     PH_TOO_LOW("ph_too_low","pH 低于适宜下限"),
-    AMMONIA_HIGH("ammonia_high","氨氮偏高");
+    AMMONIA_HIGH("ammonia_high","氨氮偏高"),
+    INTRUSION("intrusion","人员闯入"),
+    DROWNING_RISK("drowning_risk","溺水风险");
 
     private final String code;
     private final String desc;

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- 仓库根聚合工程：只负责把 backend 纳入 Maven 模型，方便 IDEA 导入与一键构建。
+         不参与依赖管理，backend/pom.xml 仍然自带 spring-boot-starter-parent。 -->
+    <groupId>com.example</groupId>
+    <artifactId>tian-aggregator</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <name>tian-aggregator</name>
+
+    <modules>
+        <module>backend</module>
+    </modules>
+</project>

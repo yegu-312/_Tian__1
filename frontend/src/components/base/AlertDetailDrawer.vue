@@ -60,7 +60,7 @@ const location = computed(() => {
           <span>触发规则</span>
           <strong>{{ insight.rule }}</strong>
         </div>
-        <div class="reason-line">
+        <div v-if="insight.metric !== 'other'" class="reason-line">
           <span>当前{{ insight.metricLabel }}</span>
           <strong class="mono">{{ measuredValue }}</strong>
         </div>
