@@ -27,6 +27,7 @@ const paths: Record<string, string> = {
   users: 'M16 19v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V19M9.5 9.5a3.5 3.5 0 1 0 0-.1M17 4.5a3.5 3.5 0 0 1 0 7M21 19v-1.5a4 4 0 0 0-3-3.8',
   megaphone: 'M4 10v4h3l7 4V6L7 10H4ZM17 9a4 4 0 0 1 0 6',
   monitor: 'M3 5h18v11H3V5ZM8 20h8M12 16v4',
+  camera: 'M4 7h3l1.5-2h7L17 7h3v12H4V7ZM12 9.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
   logout: 'M9 5H5v14h4M15 8l4 4-4 4M9 12h10',
   check: 'M4 12.5 9 17.5 20 6.5',
   close: 'M6 6l12 12M18 6 6 18',

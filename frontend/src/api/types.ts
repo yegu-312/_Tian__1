@@ -561,3 +561,23 @@ export interface WaterActionVO {
   before: WaterMetrics
   after: WaterMetrics
 }
+
+/* ------------------------------------------------------------------ 视觉识别 */
+export interface DetectionBox {
+  x: number
+  y: number
+  width: number
+  height: number
+  confidence: number
+  label: string
+}
+
+export interface IntrusionResult {
+  intrusion: boolean
+  personCount: number
+  detections: DetectionBox[]
+  imageWidth: number
+  imageHeight: number
+  elapsedMs: number
+  model: string
+}
