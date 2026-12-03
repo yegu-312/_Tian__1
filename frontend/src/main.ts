@@ -11,10 +11,12 @@ import './styles/tokens.css'
 import './styles/theme-tech.css'
 import './styles/base.css'
 
-// 日期库
-import { zhCN } from 'date-fns/locale'
-import { setDefaultOptions } from 'date-fns'
-setDefaultOptions({ locale: zhCN })
+// 日期库 - 使用dayjs而不是date-fns
+import dayjs from 'dayjs'
+import 'dayjs/locale/zh-cn'
+
+// 设置中文语言
+dayjs.locale('zh-cn')
 
 const app = createApp(App)
 const pinia = createPinia()

@@ -7,7 +7,7 @@ import { useAuthStore } from '@/stores/auth'
 import { usePondStore } from '@/stores/pond'
 import { useRealtimeStore } from '@/stores/realtime'
 import { useUiStore } from '@/stores/ui'
-import { formatDateTime } from '@/utils/format'
+import { fullDateTime } from '@/utils/format'
 
 // 科技组件
 import TechSidebar from '@/components/tech/TechSidebar.vue'
@@ -327,7 +327,7 @@ onBeforeUnmount(() => {
           <span class="status-dot" :class="{ online }"></span>
           <span class="status-text">{{ online ? '实时连接' : '离线状态' }}</span>
           <span class="update-time" v-if="live">
-            最后更新: {{ formatDateTime(live.timestamp) }}
+            最后更新: {{ fullDateTime(live.timestamp) }}
           </span>
         </div>
         <div class="footer-right">

@@ -1,0 +1,237 @@
+[2026/12/3 17:44:29] [Log] -------------------------------------------
+------------------
+[2026/12/3 17:44:29] [Log] crypto.publicDecrypt called
+------------------
+[2026/12/3 17:44:29] [Log] Key: -----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7nVoGCHqIMJyqgALEUrc
+5JJhap0+HtJqzPE04pz4y+nrOmY7/12f3HvZyyoRsxKdXTZbO0wEHFIh0cRqsuaJ
+PyaOOPbA0BsalofIAY3mRhQQ3vSf+rn3g+w0S+udWmKV9DnmJlpWqizFajU4T/E4
+5ZgMNcXt3E1ips32rdbTR0Nnen9PVITvrbJ3l6CI2BFBImZQZ2P8N+LsqfJsqyVV
+wDkt3mHAVxV7FZbfYWG+8FDSuKQHaCmvgAtChx9hwl3J6RekkqDVa6GIV13D23LS
+qdk0Jb521wFJi/V6QAK6SLBiby5gYN6zQQ5RQpjXtR53MwzTdiAzGEuKdOtrY2Me
+DwIDAQAB
+-----END PUBLIC KEY-----
+
+
+------------------
+[2026/12/3 17:44:29] [Log] Buffer (Hex): 75736572406578616d706c652e636f6d
+------------------
+[2026/12/3 17:44:29] [Log] BrowserWindow created
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .invoke("document.loadData") args: []
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .handle("document.loadData") result: "{\"snap\":null,\"filePath\":\"C:\\\\Users\\\\yJH\\\\Desktop\\\\项目\\\\其他\\\\_Tian__1\\\\DESIGN_UPGRADE.md\",\"backups\":null,\"shouldReadFromDisk\":false,\"windowCounts\":1}"
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .invoke("setting.put") args: ["sidebar_tab","outline"]
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .handle("setting.put") result: 
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .invoke("window.updateMenuForIsAlwaysOnTop") args: []
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .handle("window.updateMenuForIsAlwaysOnTop") result: 
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .invoke("menu.updateCustomZoom") args: []
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .handle("menu.updateCustomZoom") result: 
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .invoke("window.updateMenuForIsAlwaysOnTop") args: []
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .handle("window.updateMenuForIsAlwaysOnTop") result: 
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .invoke("menu.updateCustomZoom") args: []
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .handle("menu.updateCustomZoom") result: 
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .invoke("setting.getRecentFiles") args: []
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .handle("setting.getRecentFiles") result: {"files":[{"name":"DESIGN_UPGRADE.md","path":"C:\\Users\\yJH\\Desktop\\项目\\其他\\_Tian__1\\DESIGN_UPGRADE.md","date":1796291069522},{"name":"概率论与数理统计知识点总结.md","path":"C:\\Users\\yJH\\WorkBuddy\\2026-11-16-19-23-05\\out\\概率论与数理统计知识点总结.md","date":1795861647580},{"name":"Typescript.md","path":"C:\\Users\\yJH\\Desktop\\Typescript.md","date":1795777216558},{"name":"笔记.md","path":"C:\\Users\\yJH\\Desktop\\笔记.md","date":1795776525778},{"name":"概率论与数理统计_知识点精讲.md","path":"C:\\Users\\yJH\\Desktop\\概率论与数理统计_知识点精讲.md","date":1795422449749},{"name":"线性代数期末复习笔记.md","path":"C:\\Users\\yJH\\Desktop\\文本\\线性代数期末复习笔记.md","date":1794827458378},{"name":"概率论与数理统计_期末复习资料.md","path":"C:\\Users\\yJH\\Desktop\\概率论与数理统计_期末复习资料.md","date":1794736612770},{"name":"CampusNote-四模块面试高压拷打.md","path":"C:\\Users\\yJH\\Desktop\\CampusNote-四模块面试高压拷打.md","date":1794229254959},{"name":"二叉树.md","path":"C:\\Users\\yJH\\Desktop\\文本\\二叉树.md","date":1794128560630},{"name":"简历规范-严格版-v1.0.md","path":"C:\\Users\\yJH\\WorkBuddy\\2026-11-05-19-23-26\\简历规范-严格版-v1.0.md","date":1793878795871},{"name":"publish-editor代码解释文档.md","path":"C:\\Users\\yJH\\Desktop\\publish-editor代码解释文档.md","date":1793878703601},{"name":"CampusNote-四模块逐行教学讲解.md","path":"C:\\Users\\yJH\\Desktop\\CampusNote-四模块逐行教学讲解.md","date":1793539568897},{"name":"FINAL-v4.md","path":"D:\\uniapp\\CampusNote\\docs\\FINAL-v4.md","date":1793463939930},{"name":"feature-guide.md","path":"D:\\uniapp\\CampusNote\\docs\\archive\\feature-guide.md","date":1793293841020},{"name":"C++哈希教学笔记.md","path":"C:\\Users\\yJH\\Desktop\\文本\\C++哈希教学笔记.md","date":1793269403726},{"name":"参考文献_核验整理版.md","path":"C:\\Users\\yJH\\WorkBuddy\\2026-10-27-17-11-53\\参考文献_核验整理版.md","date":1793092715885},{"name":"CampusNote缩略图机制详解.md","path":"C:\\Users\\yJH\\Desktop\\CampusNote缩略图机制详解.md","date":1793016689620},{"name":"CampusNote-Pinia技术亮点教学.md","path":"C:\\Users\\yJH\\Desktop\\CampusNote-Pinia技术亮点教学.md","date":1792929640340},{"name":"post目录代码解释文档.md","path":"C:\\Users\\yJH\\Desktop\\post目录代码解释文档.md","date":1792763538304},{"name":"开发态性能优化案例剖析.md","path":"C:\\Users\\yJH\\Desktop\\开发态性能优化案例剖析.md","date":1792763248392},{"name":"index.vue代码详解.md","path":"C:\\Users\\yJH\\Desktop\\index.vue代码详解.md","date":1792757964395},{"name":"README.md","path":"C:\\Users\\yJH\\Desktop\\_ref-zonora\\README.md","date":1792757925878},{"name":"Typora_Hook_Log.txt","path":"C:\\Users\\yJH\\Desktop\\Typora_Hook_Log.txt","date":1792499161701},{"name":"AGENTS.md","path":"C:\\Users\\yJH\\Desktop\\address-book\\AGENTS.md","date":1792499160827},{"name":"决战大二寒假实习_前端求职计划.md","path":"C:\\Users\\yJH\\Desktop\\决战大二寒假实习_前端求职计划.md","date":1792413946447},{"name":"大二寒假实习_Hot100_100天精确刷题计划.md","path":"C:\\Users\\yJH\\Desktop\\大二寒假实习_Hot100_100天精确刷题计划.md","date":1792335670612}],"folders":[]}
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .invoke("window.updateMenuForIsAlwaysOnTop") args: []
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .handle("window.updateMenuForIsAlwaysOnTop") result: 
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .invoke("menu.updateCustomZoom") args: []
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .handle("menu.updateCustomZoom") result: 
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .invoke("window.setTitle") args: [null,false]
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .handle("window.setTitle") result: 
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .invoke("document.hasDuplicateName") args: ["DESIGN_UPGRADE.md"]
+------------------
+[2026/12/3 17:44:30] [Log] [IPC] .handle("document.hasDuplicateName") result: false
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("document.setLastSync") args: ["2026-12-03T09:44:30.889Z"]
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("document.setLastSync") result: 
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("window.updateMenuForIsAlwaysOnTop") args: []
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("window.updateMenuForIsAlwaysOnTop") result: 
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("menu.updateCustomZoom") args: []
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("menu.updateCustomZoom") result: 
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("window.setTitle") args: ["DESIGN_UPGRADE.md - Typora"]
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("window.setTitle") result: 
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("window.setTitle") args: [null,false]
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("window.setTitle") result: 
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("theme.setThemeSource") args: ["system"]
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("theme.setThemeSource") result: 
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("setting.put") args: ["backgroundColor","#FFFFFF"]
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("setting.put") result: 
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("setting.put") args: ["isDarkMode",false]
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("setting.put") result: 
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("window.updateMenuForIsAlwaysOnTop") args: []
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("window.updateMenuForIsAlwaysOnTop") result: 
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("menu.updateCustomZoom") args: []
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("menu.updateCustomZoom") result: 
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("window.checkAsFocus") args: []
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("window.checkAsFocus") result: 
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("window.updateMenuForIsAlwaysOnTop") args: []
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("window.updateMenuForIsAlwaysOnTop") result: 
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("menu.updateCustomZoom") args: []
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("menu.updateCustomZoom") result: 
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("window.checkAsFocus") args: []
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("window.checkAsFocus") result: 
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("document.getSnapWithValidation") args: [null]
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("document.getSnapWithValidation") result: "{\"snap\":null,\"shouldReadFromDisk\":false}"
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("window.updateMenuForIsAlwaysOnTop") args: []
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("window.updateMenuForIsAlwaysOnTop") result: 
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("menu.updateCustomZoom") args: []
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("menu.updateCustomZoom") result: 
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("window.checkAsFocus") args: []
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("window.checkAsFocus") result: 
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("window.setTitle") args: [null,false]
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("window.setTitle") result: 
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("setting.getDownloadingDicts") args: []
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("setting.getDownloadingDicts") result: "[]"
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("setting.getUserDictionaryPath") args: []
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("setting.getUserDictionaryPath") result: "C:\\Users\\yJH\\AppData\\Roaming\\Typora\\typora-dictionaries"
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("setting.getUserDict") args: []
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("setting.getUserDict") result: "{}"
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .invoke("setting.getKeyBinding") args: []
+------------------
+[2026/12/3 17:44:31] [Log] [IPC] .handle("setting.getKeyBinding") result: {"_useLowerCase":true}
+------------------
+[2026/12/3 17:44:33] [Log] [Response] 200 https://typora.io/releases/windows_64.json
+------------------
+[2026/12/3 17:44:33] [Log] [Response Body]: {
+  "name": "typora",
+  "version": "1.14.18",
+  "releaseNoteLink": "https://typora.io/releases/stable?from-old",
+  "download": "https://downloads.typora.io/windows/typora-update-x64-1.14.18.exe",
+  "downloadCN": "https://downloads.typoraio.cn/windows/typora-update-x64-1.14.18.exe",
+  "alternatives": {
+    "6.1": {
+      "version": "1.5.12",
+      "download": "https://downloads.typora.io/windows/typora-setup-x64-1.5.12.exe",
+      "downloadCN": "https://downloads.typoraio.cn/windows/typora-setup-
+------------------
+[2026/12/3 17:44:33] [Log] BrowserWindow created
+------------------
+[2026/12/3 17:44:33] [Log] [Response] 200 https://typora.io/releases/stable?from-old
+------------------
+[2026/12/3 17:44:33] [Log] [Response Body]: <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Typora — stable release channel</title><link rel="stylesheet" type="text/css" href="https://fonts.loli.net/css?family=Open+Sans:700,400&subset=latin"><link rel="stylesheet" type="text/css" href="/css/release.css"><link rel="icon" href="/img/favicon-16.png" sizes="16x16"><link rel="icon" href="/img/favicon-32.png" sizes="32x32"><link rel="icon" href="/img/favicon-64.png" sizes="64x64"><link rel="icon" href="/img/favicon-128.png" si
+------------------
+[2026/12/3 17:44:33] [Log] [Response] 200 https://typora.io/css/release.css
+------------------
+[2026/12/3 17:44:33] [Log] [Response Body]: :root{--side-bar-bg-color:#fafafa;--control-text-color:#777}html{font-size:16px;-webkit-font-smoothing:antialiased}
+body{font-family:"Open Sans","Clear Sans","Helvetica Neue",Helvetica,Arial,'Segoe UI Emoji',sans-serif;color:#333;line-height:1.6;margin:0}
+#write{max-width:860px;margin:0 auto;padding:30px;padding-bottom:100px}#write>ul:first-child,#write>ol:first-child{margin-top:30px}
+a{color:#4183c4}h1,h2,h3,h4,h5,h6{position:relative;margin-top:1rem;margin-bottom:1rem;font-weight:bold;line-hei
+------------------
+[2026/12/3 17:44:34] [Log] [Response] 200 https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092
+------------------
+[2026/12/3 17:44:34] [Log] [Response Body]: (()=>{"use strict";function t(){return"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:void 0}var e,n,i,o,r;function a(t,n,i,o=!1,r=null){let a=r||`/cdn-cgi/rum?${t}`,s=!0;if(navigator&&"string"==typeof navigator.userAgent)try{const t=navigator.userAgent.match(/Chrome\/([0-9]+)/);t&&t[0].toLowerCase().indexOf("chrome")>-1&&parseInt(t[1])<81&&(s=!1)}catch(t){}if(navigator&&"function"==typeof navigator.sendBeacon&&s&&o){n.st=e.SendBeacon;const t=JSON.stringify(n),i={type:"ap
+------------------
+[2026/12/3 17:44:34] [Log] [Response] 200 https://fonts.loli.net/css?family=Open+Sans:700,400&subset=latin
+------------------
+[2026/12/3 17:44:34] [Log] [Response Body]: /* cyrillic-ext */
+@font-face {
+  font-family: 'Open Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-stretch: 100%;
+  src: url(https://gstatic.loli.net/s/opensans/v44/memvYaGs126MiZpBA-UvWbX2vVnXBbObj2OVTSKmu1aB.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* cyrillic */
+@font-face {
+  font-family: 'Open Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-stretch: 100%;
+  src: url(https://gstatic.loli.net/s/opensa
+------------------
+[2026/12/3 17:44:35] [Log] [Response] 200 https://gstatic.loli.net/s/opensans/v44/memvYaGs126MiZpBA-UvWbX2vVnXBbObj2OVTS-muw.woff2
+------------------
+[2026/12/3 17:44:35] [Log] [Response Body]: wOF2     ��    BD  �E                       �O�B�h?HVAR�x`?STAT�$' �(+�|	�/V
+����+�2 0��6$�` �~��[�1q#Zq[�ǀn1�J�-����s�+��.��78�,�y�9_�/����L*2fR4�66��x�ˎ��⠦�V���
+�-���D�|x�z�!Q��x�rTT��45a{��Tv���M�1ɂP�*��Gء֔��GO��72O5o(.��.�dT)��A�7	:#y�t	�m�
+!M��p�R�<zK�%z�?y(��ނl�/.�#�@^�z�o?�X�}wk��
+*y��Z��b�aײ/�D��r>K�{�?�G=��~'�˥a�����c]ޟ�����n�1`́0FZ�`P5��#�5G�Ȱ��HD0�	+��hD,�- x���O���>3CX��
+�o�0#���n��AJmv�טּ��}f�%Fs�dL�)-�	HH���?^g9_`��H2��J��
+------------------
+[2026/12/3 17:44:35] [Log] [Response] 200 https://gstatic.loli.net/s/opensans/v44/memvYaGs126MiZpBA-UvWbX2vVnXBbObj2OVTUGmu1aB.woff2
+------------------
+[2026/12/3 17:44:35] [Log] [Response Body]: wOF2     g�     ��  gl                       �j?HVAR�l`?STAT�$' �+�|	�/V
+�X�C�r 0��<6$�N �~�J�t��m�Dn 0z�{)V��@�52l��YV��RRcߩ} Q��X+*eY!0[$;�vk���Z�>,mF�P�iU��1`Fx}��ݼ�&b��Wh��mtI��t�	䰄0�(��$�%<WuGw{i���,��eTH�y~�4^n�Y&�wё)�E�~���-��c��D�i�6"���i/��o����>��so��"0n�5���Ó���[��3�^����	���Ψ��q��%D$	$��{��b[7����Z����Wى�og҉��R	�MYꜳ��ɆQ�(A%0m$��g%N{blm-\��[?*��m��"��E��#s��q����`b-h��B���E�J�������w�w�����4١� �4�ˤiR�.S>D
+------------------
+[2026/12/3 17:44:35] [Log] [Response] 200 https://gstatic.loli.net/s/opensans/v44/memvYaGs126MiZpBA-UvWbX2vVnXBbObj2OVTVOmu1aB.woff2
+------------------
+[2026/12/3 17:44:35] [Log] [Response Body]: wOF2     ��    Q�  �M                       �f�J�$?HVAR�M`?STAT�$' �,+�|	�/V
+��H���" 0��6$�@ �~��[@qBԱn0�nC ��S�]+�d��GnAA��p7܎�Ps�����M*2f�i�n  ԫާѥI��,�,� �`�ҔsZ���j��̥y��(����$'�M��b����YZ�6X��Q�7A�����0юav���Kಬ5�K�=���?��医�6v��H�1(<:'Q������a��s ���� zO9���ۈQ"X�������_��R���n��Z�4=�g�9�,���n�߯��,����߬�� g�_A�[��I�8��۟{�{+ƀ9�QO=GZ0�#E=�6���H�bV�G0��J⇝��CY{����귽@�M㘽2� x �=H�!�Z�-���eɒ��CЦ�,�Qu� �`��&Ű��T�)-;�N��	e[8�!�-E�W�G�
+------------------
+[2026/12/3 17:44:37] [Log] [IPC] .invoke("updater.skipUpdate") args: []
+------------------
+[2026/12/3 17:44:37] [Log] [IPC] .handle("updater.skipUpdate") result: 
+------------------
+[2026/12/3 17:44:37] [Log] [IPC] .invoke("window.close") args: []
+------------------
+[2026/12/3 17:44:37] [Log] [IPC] .handle("window.close") result: 
+------------------
+[2026/12/3 17:44:40] [Log] [IPC] .invoke("app.onCloseWin") args: [null]
+------------------
+[2026/12/3 17:44:40] [Log] [IPC] .handle("app.onCloseWin") result: 
+------------------
