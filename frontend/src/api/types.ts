@@ -108,6 +108,7 @@ export interface DoPoint {
   aeratorOn: boolean
   ph: number
   ammonia: number
+  pondTime?: string | null
 }
 
 export interface Thresholds {

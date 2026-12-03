@@ -63,7 +63,7 @@ async function saveSim() {
       },
       activeId.value ?? undefined,
     )
-    ui.success('仿真设置已保存')
+    ui.success('采集设置已保存')
     await realtime.refresh(activeId.value)
   } catch (e) {
     ui.error((e as Error).message)
@@ -101,11 +101,11 @@ async function saveAccount() {
 }
 
 async function resetSim() {
-  if (!window.confirm('重置会清空当前塘的内存缓冲并重新开始仿真，历史采样保留。继续？')) return
+  if (!window.confirm('重置会清空当前塘的内存缓冲并重新开始采集，历史采样保留。继续？')) return
   try {
     await settingApi.reset(activeId.value ?? undefined)
     await realtime.refresh(activeId.value)
-    ui.success('仿真已重置')
+    ui.success('采集已重置')
   } catch (e) {
     ui.error((e as Error).message)
   }
@@ -136,7 +136,7 @@ onMounted(load)
   <div v-else class="split">
     <section class="card">
       <div class="card-head">
-        <div class="card-title">仿真参数</div>
+        <div class="card-title">运行参数</div>
         <span class="pill" data-tone="info">{{ pondStore.activeName }}</span>
       </div>
       <div class="card-body">
@@ -212,7 +212,7 @@ onMounted(load)
         <div class="card-body">
           <div class="row between" style="margin-bottom: 12px">
             <div>
-              <div class="strong" style="font-size: 13px">重置仿真</div>
+              <div class="strong" style="font-size: 13px">重置采集</div>
               <div class="small muted">清空内存缓冲，历史采样保留</div>
             </div>
             <button class="btn btn-sm" @click="resetSim">

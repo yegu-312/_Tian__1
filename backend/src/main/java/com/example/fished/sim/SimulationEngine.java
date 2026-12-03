@@ -67,8 +67,7 @@ public class SimulationEngine {
     private  List<SimEvent> advance() {
         // 时间按固定步长推进（不再受档位影响），档位只决定增氧机的功率
         long advanceSeconds = stepSeconds;
-        long advanceMinutes = advanceSeconds / 60;
-        state.advance(state.getPondTime().plusSeconds(advanceSeconds), advanceMinutes);
+        state.advance(state.getPondTime().plusSeconds(advanceSeconds), advanceSeconds);
 
         double temperature = Physics.waterTemperature(state.getPondTime(), simParams);
         double light = Physics.daylightFactor(state.getPondTime());
@@ -202,7 +201,8 @@ public class SimulationEngine {
                 new DoPoint(
                         state.getElapsedMinutes(),round2(state.getDoValue()),
                         round2(state.getTemperature()),state.isAeratorOn(),
-                        round2(state.getPhValue()), round3(state.getAmmonia())),
+                        round2(state.getPhValue()), round3(state.getAmmonia()),
+                        state.getPondTime()),
                         intervalMinutes);
     }
 

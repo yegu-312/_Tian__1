@@ -17,6 +17,7 @@ public class PondState {
     private boolean paused;
     private int speed;
 
+    private long elapsedSeconds;
     private long elapsedMinutes;
     private boolean safetyAlertActive;
     private boolean thresholdAlertActive;
@@ -32,9 +33,10 @@ public class PondState {
         reset(pondTime,doValue,temperature);
     }
 
-    public void advance(LocalDateTime newPondTime,long advanceMinutes){
+    public void advance(LocalDateTime newPondTime,long advanceSeconds){
         this.pondTime = newPondTime;
-        this.elapsedMinutes += advanceMinutes;
+        this.elapsedSeconds += advanceSeconds;
+        this.elapsedMinutes = this.elapsedSeconds / 60;
     }
     public void reset(LocalDateTime startTime,double initialDo, double initialTemperature){
         this.pondTime = startTime;
@@ -44,6 +46,7 @@ public class PondState {
         this.ammonia = Physics.DEFAULT_AMMONIA;
         this.paused = false;
         this.speed = 1;
+        this.elapsedSeconds = 0L;
         this.elapsedMinutes = 0L;
         this.thresholdAlertActive = false;
         this.safetyAlertActive = false;

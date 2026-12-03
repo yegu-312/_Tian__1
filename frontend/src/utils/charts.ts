@@ -66,7 +66,7 @@ function aeratorBands(
   const bands: Array<[{ xAxis: number }, { xAxis: number }]> = []
   let start: number | null = null
   points.forEach((p, index) => {
-    const t = offsetToTime(pondTime, elapsed, p.minuteOffset)
+    const t = p.pondTime ? dayjs(p.pondTime).valueOf() : offsetToTime(pondTime, elapsed, p.minuteOffset)
     if (p.aeratorOn && start === null) start = t
     if (!p.aeratorOn && start !== null) {
       bands.push([{ xAxis: start }, { xAxis: t }])
@@ -84,7 +84,10 @@ export function buildDoOption(data: Realtime, opts: { showPrediction?: boolean }
   const history = [...(data.history ?? [])].sort((a, b) => a.minuteOffset - b.minuteOffset)
   const prediction = [...(data.prediction ?? [])].sort((a, b) => a.minuteOffset - b.minuteOffset)
   const { pondTime, elapsedMinutes } = data
-  const toXY = (p: DoPoint) => [offsetToTime(pondTime, elapsedMinutes, p.minuteOffset), p.doValue]
+  const toXY = (p: DoPoint) => [
+    p.pondTime ? dayjs(p.pondTime).valueOf() : offsetToTime(pondTime, elapsedMinutes, p.minuteOffset),
+    p.doValue,
+  ]
 
   const showPrediction = opts.showPrediction !== false
   const bands = aeratorBands(history, pondTime, elapsedMinutes)
@@ -234,9 +237,9 @@ export function buildHistoryOption(series: HistorySeries): EChartsOption {
 /** 把实时接口的相对分钟坐标，转成带绝对时间的点，便于统一按时间轴绘制 */
 export function toHistoryPoints(data: Realtime): HistoryPoint[] {
   return (data.history ?? []).map((p) => ({
-    time: dayjs(offsetToTime(data.pondTime, data.elapsedMinutes, p.minuteOffset)).format(
-      'YYYY-MM-DDTHH:mm:ss',
-    ),
+    time: dayjs(
+      p.pondTime ?? offsetToTime(data.pondTime, data.elapsedMinutes, p.minuteOffset),
+    ).format('YYYY-MM-DDTHH:mm:ss'),
     doValue: p.doValue,
     temperature: p.temperature,
     aeratorOn: p.aeratorOn,

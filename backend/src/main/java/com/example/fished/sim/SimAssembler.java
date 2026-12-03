@@ -52,6 +52,9 @@ public final class SimAssembler {
         return (v==null||v.isBlank())?fallback:v;
     }
     public static LocalDateTime absoluteTime(PondSnapshot anchor,DoPoint point){
+        if (point.pondTime() != null) {
+            return point.pondTime();
+        }
         long minutesAgo = anchor.elapsedMinutes() - point.minuteOffset();
         return anchor.pondTime().minusMinutes(minutesAgo);
     }

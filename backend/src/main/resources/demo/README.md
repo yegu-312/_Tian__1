@@ -1,4 +1,4 @@
-# 演示数据说明
+# 本地联调数据说明
 
 > 仓库里**只有代码，没有数据库**。MySQL 里的数据（塘口、采样、账号）不会随 GitHub 一起走，
 > 所以新环境 clone 下来默认是空库 —— 这就是"跑起来了但页面上没有数据"的原因。
@@ -12,7 +12,7 @@
 # 1. 建一个空库（只建库，不用建表；后端启动会自己建 12 张表）
 CREATE DATABASE fishpond DEFAULT CHARACTER SET utf8mb4;
 
-# 2. 启动后端（会自动：建表 → 建 admin → 建演示账号 farmer → 建「一号塘」并归到 farmer 名下）
+# 2. 启动后端（会自动：建表 → 建 admin → 建联调账号 farmer → 建「一号塘」并归到 farmer 名下）
 cd backend
 ./mvnw spring-boot:run
 
@@ -42,7 +42,7 @@ npm run dev        # http://localhost:5173
 否则 `ponds-100.sql` 里的 `owner_id` 会取到 NULL，塘口归属不到任何人，养殖户仍然看不到。
 
 ```bash
-# 100 口江西县区演示塘（79 口在养 + 7 口待审），全部归 farmer
+# 100 口江西县区联调塘（79 口在养 + 7 口待审），全部归 farmer
 mysql -uroot -p fishpond < backend/src/main/resources/demo/ponds-100.sql
 
 # 告警 60 条 + 审批单 40 条（建塘/弃置/删除混合）

@@ -215,10 +215,12 @@ const trendOption = computed<EChartsOption>(() => {
       axisTick: { show: false },
       axisLabel: { color: 'rgba(160,200,235,0.55)', fontSize: 10, hideOverlap: true },
       data: (base?.history ?? []).map((p) =>
-        dayjs(base?.pondTime)
-          .subtract(base?.elapsedMinutes ?? 0, 'minute')
-          .add(p.minuteOffset, 'minute')
-          .format('HH:mm'),
+        p.pondTime
+          ? dayjs(p.pondTime).format('HH:mm')
+          : dayjs(base?.pondTime)
+              .subtract(base?.elapsedMinutes ?? 0, 'minute')
+              .add(p.minuteOffset, 'minute')
+              .format('HH:mm'),
       ),
     },
     yAxis: {

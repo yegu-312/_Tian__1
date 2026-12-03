@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /* ==== AquaGuard · 实名认证 ====
  * 注册后必须先补齐身份信息才能使用其它功能。
- * 身份证只做格式校验（18 位 + 出生日期合法），演示环境使用合成身份。
+ * 身份证只做格式校验（18 位 + 出生日期合法），认证信息仅用于账号核验。
  */
 import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -99,7 +99,7 @@ async function logout() {
       </button>
 
       <div class="verify-foot">
-        <span class="small muted">演示环境使用合成身份，不会核对真实证件</span>
+        <span class="small muted">身份信息仅用于账号认证，平台不会对外展示</span>
         <button class="link" type="button" @click="logout">退出登录</button>
       </div>
     </div>

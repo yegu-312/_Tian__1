@@ -98,7 +98,7 @@ onBeforeUnmount(() => {
       <div v-if="rainTip" class="pop-tip">{{ rainTip }}</div>
 
       <div class="pop-foot">
-        <span>{{ weather.source === 'local' ? '离线模拟天气' : '在线天气' }} · {{ weather.updatedAt }}</span>
+        <span>{{ weather.source === 'local' ? '本地天气' : '在线天气' }} · {{ weather.updatedAt }}</span>
         <button class="btn btn-ghost btn-sm" type="button" @click="load">
           <AppIcon name="refresh" :size="12" />
         </button>

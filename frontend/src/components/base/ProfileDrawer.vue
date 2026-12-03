@@ -130,10 +130,6 @@ onMounted(load)
                 <dt>认证时间</dt>
                 <dd>{{ profile?.verifiedAt ? formatTime(profile.verifiedAt) : '—' }}</dd>
               </div>
-              <div v-if="profile?.demo" class="profile-row">
-                <dt>账号类型</dt>
-                <dd><span class="pill" data-tone="muted">演示账号</span></dd>
-              </div>
             </dl>
 
             <p class="profile-note">

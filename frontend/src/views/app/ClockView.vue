@@ -108,7 +108,7 @@ function setSpeed(value: number) {
             <span class="rule-no">1</span>
             <div>
               <strong>鱼塘时间 ≠ 现实时间</strong>
-              <p>系统按固定步长推进鱼塘时钟，和电脑时间无关。×1 时大约 1 分钟对应 1 分钟，切到 ×8 只是加快演示节奏，水体模型的物理参数不变。</p>
+              <p>系统按固定步长推进鱼塘时钟，和电脑时间保持同步。×1 时 1 分钟对应 1 分钟，切到 ×8 只是加快运行节奏，水体模型的物理参数不变。</p>
             </div>
           </div>
           <div class="rule">

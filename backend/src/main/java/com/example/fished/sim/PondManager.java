@@ -364,7 +364,8 @@ public class PondManager {
                         row.getTemperature() == null ? 0 : row.getTemperature().doubleValue(),
                         Boolean.TRUE.equals(row.getAeratorOn()),
                         row.getPhValue() == null ? Physics.DEFAULT_PH : row.getPhValue().doubleValue(),
-                        row.getAmmonia() == null ? Physics.DEFAULT_AMMONIA : row.getAmmonia().doubleValue()));
+                        row.getAmmonia() == null ? Physics.DEFAULT_AMMONIA : row.getAmmonia().doubleValue(),
+                        row.getPondTime()));
             }
             engine.preloadHistory(points);
             log.info("鱼塘 #{} 回填历史 {} 条（{} ~ {}）", pondId, points.size(),

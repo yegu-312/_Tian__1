@@ -101,7 +101,7 @@ async function save() {
     )
     fill(updated)
     await Promise.all([pondStore.load(), realtime.refresh(activeId.value)])
-    ui.success('水体参数已保存，仿真将按新参数重算')
+    ui.success('水体参数已保存，系统将按新参数重算')
   } catch (e) {
     ui.error((e as Error).message)
   } finally {
@@ -194,10 +194,10 @@ onMounted(load)
         <div class="kv"><span>氨氮</span><b class="mono">{{ num(realtime.data?.ammonia, 3) }} mg/L</b></div>
         <div class="divider" style="margin: 14px 0" />
         <div class="kv"><span>增氧机</span><b>{{ realtime.data?.aeratorOn ? '运行中' : '已停机' }}</b></div>
-        <div class="kv"><span>仿真状态</span><b>{{ realtime.data?.paused ? '已暂停' : '运行中' }}</b></div>
+        <div class="kv"><span>运行状态</span><b>{{ realtime.data?.paused ? '已暂停' : '运行中' }}</b></div>
 
         <p class="small muted" style="margin-top: 16px">
-          <AppIcon name="sliders" :size="12" /> 参数改动会写回数据库并立即重建该塘的仿真引擎，
+          <AppIcon name="sliders" :size="12" /> 参数改动会写回数据库并立即重建该塘的采集引擎，
           历史采样保持不动。
         </p>
       </div>

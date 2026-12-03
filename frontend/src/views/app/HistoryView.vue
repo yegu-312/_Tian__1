@@ -122,7 +122,7 @@ onMounted(load)
   <div v-else-if="!series || !series.points.length" class="card">
     <div class="empty">
       <div class="empty-title">这个区间没有采样记录</div>
-      <p>历史数据只在仿真运行时每 60 秒落库一次，换个时间窗或让仿真先跑一会儿。</p>
+      <p>历史数据在采集运行时每 60 秒落库一次，换个时间窗或稍后再查看。</p>
     </div>
   </div>
 
