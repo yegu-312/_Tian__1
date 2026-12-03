@@ -465,6 +465,32 @@ ul {
   white-space: nowrap;
 }
 
+/* 语气色：pill / 标签统一由 data-tone 驱动，避免每个页面各写一套 */
+[data-tone='success'] {
+  --tone: var(--success);
+  --tone-soft: var(--success-soft);
+}
+
+[data-tone='warning'] {
+  --tone: var(--warning);
+  --tone-soft: var(--warning-soft);
+}
+
+[data-tone='danger'] {
+  --tone: var(--danger);
+  --tone-soft: var(--danger-soft);
+}
+
+[data-tone='info'] {
+  --tone: var(--info);
+  --tone-soft: var(--info-soft);
+}
+
+[data-tone='muted'] {
+  --tone: var(--muted);
+  --tone-soft: var(--muted-soft);
+}
+
 .dot {
   width: 6px;
   height: 6px;

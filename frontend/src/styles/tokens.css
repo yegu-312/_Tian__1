@@ -75,5 +75,23 @@
 
   /* ---------- 品牌 ---------- */
   --brand: var(--primary);
+  --accent: var(--teal);
+  --on-primary: #ffffff;
+  --topbar: rgba(245, 251, 255, 0.72);
+  --aerator-band: rgba(232, 162, 58, 0.16);
+
+  /* 峰平谷电价（图表与电价页共用） */
+  --price-peak: #e65e63;
+  --price-flat: #168fdb;
+  --price-valley: #17a77a;
+
+  /* ---------- 字体 ---------- */
+  --font-sans: 'Inter', 'MiSans', -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+
+  /* ---------- 动效 ---------- */
+  --transition-fast: 0.15s ease;
+  --transition-normal: 0.24s ease;
+
   color-scheme: light;
 }

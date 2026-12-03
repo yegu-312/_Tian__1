@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue'
-import { dateTime } from '@/utils/format'
-import AppIcon from '@/components/base/AppIcon.vue'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
+import AssetIcon from '@/components/reference/AssetIcon.vue'
 
 interface Props {
   location?: string
@@ -67,10 +66,12 @@ const userInitial = computed(() => {
   <header class="reference-header">
     <!-- 左侧：位置与状态 -->
     <div class="header-left">
+      <slot name="leading" />
+
       <div class="location-chip">
-        <img src="/assets/icons/pin.svg" alt="位置" class="chip-icon" width="16" height="16" />
+        <AssetIcon name="pin" :size="16" class="chip-icon" />
         <span class="chip-text">{{ location }}</span>
-        <AppIcon name="chevron-down" class="chip-chevron" :size="14" />
+        <AssetIcon name="chevron-down" class="chip-chevron" :size="14" />
       </div>
 
       <div class="status-chip">
@@ -82,7 +83,7 @@ const userInitial = computed(() => {
     <!-- 中间：天气与时钟 -->
     <div class="header-center">
       <div v-if="weather" class="weather-chip">
-        <img :src="`/assets/icons/${weather.icon}.svg`" alt="天气" class="chip-icon" width="20" height="20" />
+        <AssetIcon :name="weather.icon" :size="20" class="chip-icon" />
         <div class="chip-text-group">
           <span class="chip-main">{{ Math.round(weather.temp) }}°C</span>
           <span class="chip-sub">{{ weather.text }}</span>
@@ -90,7 +91,7 @@ const userInitial = computed(() => {
       </div>
 
       <div class="clock-chip">
-        <img src="/assets/icons/clock.svg" alt="时间" class="chip-icon" width="20" height="20" />
+        <AssetIcon name="clock" :size="20" class="chip-icon" />
         <div class="chip-text-group">
           <span class="chip-main mono">{{ clock }}</span>
           <span class="chip-sub">{{ date }}</span>
@@ -101,11 +102,11 @@ const userInitial = computed(() => {
     <!-- 右侧：控制与用户 -->
     <div class="header-right">
       <button type="button" class="control-btn" title="刷新" @click="emit('refresh')">
-        <img src="/assets/icons/refresh.svg" alt="刷新" width="20" height="20" />
+        <AssetIcon name="refresh" :size="20" />
       </button>
 
       <button type="button" class="alert-btn" title="告警" @click="emit('alerts')">
-        <img src="/assets/icons/bell.svg" alt="告警" width="20" height="20" />
+        <AssetIcon name="bell" :size="20" />
         <div v-if="pendingAlerts > 0" class="alert-badge">
           {{ badgeText(pendingAlerts) }}
         </div>
@@ -119,7 +120,7 @@ const userInitial = computed(() => {
           <div class="user-name">{{ userName }}</div>
           <div class="user-role">{{ userRole }}</div>
         </div>
-        <AppIcon name="chevron-down" class="user-chevron" :size="14" />
+        <AssetIcon name="chevron-down" class="user-chevron" :size="14" />
       </div>
     </div>
   </header>
@@ -291,12 +292,7 @@ const userInitial = computed(() => {
   transform: rotate(45deg);
 }
 
-.control-btn img {
-  color: currentColor;
-  transition: color var(--transition-fast);
-}
-
-.control-btn:hover img {
+.control-btn:hover {
   color: var(--primary);
 }
 

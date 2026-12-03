@@ -1,7 +1,7 @@
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
-const Shell = () => import('@/layouts/AppShell.vue')
+const Shell = () => import('@/layouts/AppShellReference.vue')
 
 const routes: RouteRecordRaw[] = [
   {

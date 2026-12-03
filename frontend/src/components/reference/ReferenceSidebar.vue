@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { MenuItem } from '@/router/menu'
+import AssetIcon from '@/components/reference/AssetIcon.vue'
 
 interface Props {
   items: MenuItem[]
@@ -79,46 +80,29 @@ const groupLabels = {
           @click="emit('item-click', item)"
         >
           <div class="nav-icon-wrapper">
-            <img
-              v-if="!collapsed"
-              :src="`/assets/icons/${item.icon}.svg`"
-              :alt="item.label"
-              class="nav-icon-svg"
-              width="18"
-              height="18"
-            />
-            <AppIcon v-else class="nav-icon" :name="item.icon" :size="20" />
+            <AssetIcon :name="item.icon" :size="collapsed ? 20 : 18" />
           </div>
           <span v-if="!collapsed" class="nav-label">{{ item.label }}</span>
           <div v-if="item.badge && item.badge > 0" class="nav-badge">
             {{ badgeText(item.badge) }}
           </div>
-          <AppIcon v-if="!collapsed && isActive(item.path)" name="chevron-right" class="nav-chevron" :size="14" />
+          <AssetIcon v-if="!collapsed && isActive(item.path)" name="chevron-right" class="nav-chevron" :size="14" />
         </button>
       </section>
     </nav>
 
-    <!-- 参考图侧边栏宣传卡 -->
+    <!-- 侧栏宣传卡：素材本身已含文案，只按参考比例 181:141 显示 -->
     <div v-if="!collapsed" class="sidebar-promo">
-      <div class="promo-content">
-        <img
-          src="/assets/sidebar/sidebar-promo-card.webp"
-          alt="让每一口塘 都有数据守护"
-          class="promo-image"
-          @error="e => e.target.style.display = 'none'"
-        />
-        <div class="promo-overlay">
-          <div class="promo-text">
-            <div class="promo-title">让每一口塘</div>
-            <div class="promo-subtitle">都有数据守护</div>
-          </div>
-        </div>
-      </div>
+      <img
+        src="/assets/sidebar/sidebar-promo-card.webp"
+        alt="让每一口塘，都有数据守护"
+        class="promo-image"
+      />
     </div>
 
     <!-- 收起按钮 -->
     <button type="button" class="collapse-btn" @click="emit('toggle-collapse')">
-      <AppIcon :name="collapsed ? 'chevron-right' : 'chevron-down'" :size="16" class="collapse-icon" />
+      <AssetIcon :name="collapsed ? 'chevron-right' : 'chevron-down'" :size="16" class="collapse-icon" />
       <span v-if="!collapsed">收起</span>
     </button>
   </aside>
@@ -257,16 +241,7 @@ const groupLabels = {
   width: 24px;
   height: 24px;
   flex-shrink: 0;
-}
-
-.nav-icon-svg {
-  width: 18px;
-  height: 18px;
-  color: currentColor;
-}
-
-.nav-icon {
-  color: currentColor;
+  color: inherit;
 }
 
 .nav-label {
@@ -315,45 +290,14 @@ const groupLabels = {
   overflow: hidden;
   aspect-ratio: var(--sidebar-promo-ratio);
   flex-shrink: 0;
-}
-
-.promo-content {
-  position: relative;
-  width: 100%;
-  height: 100%;
+  background: var(--sky-100);
 }
 
 .promo-image {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: var(--radius);
-}
-
-.promo-overlay {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to top, rgba(23, 61, 98, 0.45), transparent 40%);
-  border-radius: var(--radius);
-  display: flex;
-  align-items: flex-end;
-  padding: 16px;
-}
-
-.promo-text {
-  color: white;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-}
-
-.promo-title {
-  font-size: 15px;
-  font-weight: 600;
-  margin-bottom: 2px;
-}
-
-.promo-subtitle {
-  font-size: 13px;
-  opacity: 0.9;
 }
 
 /* ---------- 收起按钮 ---------- */

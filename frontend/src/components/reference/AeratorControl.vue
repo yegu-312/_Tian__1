@@ -1,168 +1,127 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import type { Realtime } from '@/api/types'
+import AssetIcon from '@/components/reference/AssetIcon.vue'
 
 interface Props {
-  liveData?: Realtime
+  live?: Realtime | null
   pondName?: string
+  busy?: boolean
 }
 
-const props = defineProps<Props>()
-
-const runtime = ref(46) // 运行分钟数
-const isRunning = computed(() => props.liveData?.aeratorOn ?? false)
-const speed = computed(() => props.liveData?.speed ?? 2)
-
-const thresholds = computed(() => {
-  if (!props.liveData) return {
-    on: 4.0,
-    off: 6.0,
-    safety: 2.5
-  }
-  return {
-    on: props.liveData.thresholds.onThreshold,
-    off: props.liveData.thresholds.offThreshold,
-    safety: props.liveData.thresholds.safetyFloor
-  }
+const props = withDefaults(defineProps<Props>(), {
+  live: null,
+  pondName: '',
+  busy: false,
 })
 
-const statusText = computed(() => isRunning.value ? '运行中' : '待机')
-const statusColor = computed(() => isRunning.value ? 'var(--success)' : 'var(--muted)')
+const emit = defineEmits<{
+  toggle: []
+  speed: [value: number]
+}>()
 
-const runtimeText = computed(() => {
-  const hours = Math.floor(runtime.value / 60)
-  const minutes = runtime.value % 60
-  if (hours > 0) {
-    return `${hours}小时${minutes}分钟`
-  }
-  return `${minutes}分钟`
-})
-
-function toggleAerator() {
-  // 这里应该调用实际的API
-  console.log(`切换增氧机状态: ${isRunning.value ? '停止' : '启动'}`)
-}
-
-function setSpeed(newSpeed: number) {
-  // 这里应该调用实际的API
-  console.log(`设置增氧机档位: ${newSpeed}档`)
-}
+const running = computed(() => props.live?.aeratorOn ?? false)
+const speed = computed(() => props.live?.speed ?? 1)
+const thresholds = computed(
+  () => props.live?.thresholds ?? { safetyFloor: 2.5, onThreshold: 4, offThreshold: 6 },
+)
 </script>
 
 <template>
-  <div class="aerator-control-card glass-card">
-    <div class="control-header">
-      <div class="control-title">
-        <img src="/assets/icons/fan.svg" alt="增氧机" class="title-icon" width="20" height="20" />
+  <div class="aerator glass-card">
+    <header class="head">
+      <div class="title">
+        <AssetIcon name="fan" :size="20" class="title-icon" />
         <h3>智能增氧控制</h3>
       </div>
+      <span class="state" :class="running ? 'is-on' : 'is-off'">
+        <i class="dot" />{{ running ? '运行中' : '已停机' }}
+      </span>
+    </header>
 
-      <div class="status-indicator">
-        <span class="status-dot" :style="{ background: statusColor }" />
-        <span class="status-text">{{ statusText }}</span>
+    <div class="stage">
+      <div class="fan">
+        <svg viewBox="0 0 120 120" :class="{ spinning: running }" aria-hidden="true">
+          <circle cx="60" cy="60" r="56" class="ring-outer" />
+          <circle cx="60" cy="60" r="46" class="ring-inner" />
+          <g class="blades">
+            <path d="M60 18c14 6 20 18 16 30-10 4-20-2-24-12Z" />
+            <path d="M102 60c-6 14-18 20-30 16-4-10 2-20 12-24Z" />
+            <path d="M60 102c-14-6-20-18-16-30 10-4 20 2 24 12Z" />
+            <path d="M18 60c6-14 18-20 30-16 4 10-2 20-12 24Z" />
+          </g>
+          <circle cx="60" cy="60" r="10" class="hub" />
+        </svg>
+      </div>
+
+      <div class="stage-text">
+        <div class="pond">{{ pondName || '当前鱼塘' }} · 叶轮增氧机</div>
+        <div class="state-lg" :class="running ? 'is-on' : 'is-off'">
+          {{ running ? '运行中' : '已停机' }}
+        </div>
+        <div class="speed-line">当前 {{ speed }} 档</div>
       </div>
     </div>
 
-    <div class="control-body">
-      <!-- 增氧机图标和状态 -->
-      <div class="aerator-display">
-        <div class="fan-icon-wrapper">
-          <div class="fan-icon">
-            <svg viewBox="0 0 100 100" width="80" height="80" :class="{ spinning: isRunning }">
-              <circle cx="50" cy="50" r="48" fill="none" stroke="var(--sky-200)" stroke-width="2" />
-              <circle cx="50" cy="50" r="40" fill="none" stroke="var(--primary)" stroke-width="3" />
-              <g transform="rotate(0, 50, 50)">
-                <path d="M50,10 L50,90" stroke="var(--primary)" stroke-width="2" />
-                <path d="M10,50 L90,50" stroke="var(--primary)" stroke-width="2" />
-              </g>
-              <circle cx="50" cy="50" r="12" fill="var(--sky-50)" stroke="var(--primary)" stroke-width="2" />
-            </svg>
-        </div>
-
-          <div class="aerator-info">
-            <div class="pond-name">{{ pondName || '一号塘' }}·叶轮增氧机</div>
-            <div class="aerator-status">
-              <span class="status-text-large" :style="{ color: statusColor }">{{ statusText }}</span>
-              <div class="runtime-info">
-                已运行 <span class="runtime-text">{{ runtimeText }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
+    <div class="thresholds">
+      <div class="cell">
+        <span class="label">开机阈值</span>
+        <b class="value">{{ thresholds.onThreshold.toFixed(1) }} <i>mg/L</i></b>
       </div>
-
-      <!-- 阈值参数 -->
-      <div class="thresholds-grid">
-        <div class="threshold-item">
-          <div class="threshold-label">开机阈值</div>
-          <div class="threshold-value">{{ thresholds.on.toFixed(1) }} mg/L</div>
-        </div>
-        <div class="threshold-item">
-          <div class="threshold-label">停机阈值</div>
-          <div class="threshold-value">{{ thresholds.off.toFixed(1) }} mg/L</div>
-        </div>
-        <div class="threshold-item">
-          <div class="threshold-label">安全底线</div>
-          <div class="threshold-value">{{ thresholds.safety.toFixed(1) }} mg/L</div>
-        </div>
+      <div class="cell">
+        <span class="label">停机阈值</span>
+        <b class="value">{{ thresholds.offThreshold.toFixed(1) }} <i>mg/L</i></b>
       </div>
+      <div class="cell">
+        <span class="label">安全底线</span>
+        <b class="value">{{ thresholds.safetyFloor.toFixed(1) }} <i>mg/L</i></b>
+      </div>
+    </div>
 
-      <!-- 控制按钮 -->
-      <div class="control-actions">
+    <button
+      type="button"
+      class="primary-btn"
+      :class="{ 'is-stop': running }"
+      :disabled="busy || !live"
+      @click="emit('toggle')"
+    >
+      <AssetIcon :name="running ? 'pause' : 'play'" :size="16" />
+      {{ running ? '手动停机' : '手动增氧' }}
+    </button>
+
+    <div class="speeds">
+      <span class="label">增氧档位</span>
+      <div class="speed-btns">
         <button
-          class="control-btn primary"
-          :class="{ 'btn-off': isRunning, 'btn-on': !isRunning }"
-          @click="toggleAerator"
+          v-for="level in [1, 2, 3, 4]"
+          :key="level"
+          type="button"
+          :class="{ 'is-active': speed === level }"
+          @click="emit('speed', level)"
         >
-          <img :src="`/assets/icons/${isRunning ? 'pause' : 'play'}.svg`" :alt="isRunning ? '停止' : '启动'" width="16" height="16" />
-          {{ isRunning ? '手动停机' : '手动增氧' }}
+          {{ level }} 档
         </button>
       </div>
-
-      <!-- 增氧档位 -->
-      <div class="speed-control">
-        <div class="speed-label">增氧档位</div>
-        <div class="speed-buttons">
-          <button
-            v-for="level in [1, 2, 3, 4]"
-            :key="level"
-            class="speed-btn"
-            :class="{ 'is-active': speed === level }"
-            @click="setSpeed(level)"
-          >
-            {{ level }}档
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <div class="control-footer">
-      <button class="settings-btn">
-        <img src="/assets/icons/settings.svg" alt="设置" width="14" height="14" />
-        设备设置
-      </button>
     </div>
   </div>
 </template>
 
 <style scoped>
-.aerator-control-card {
+.aerator {
   display: flex;
   flex-direction: column;
-  height: 100%;
-  border-radius: var(--radius);
-  padding: 24px;
-  backdrop-filter: blur(14px) saturate(125%);
+  gap: 18px;
+  padding: 22px 24px;
 }
 
-.control-header {
+.head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 24px;
+  gap: 12px;
 }
 
-.control-title {
+.title {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -172,245 +131,238 @@ function setSpeed(newSpeed: number) {
   color: var(--primary);
 }
 
-.control-title h3 {
+.title h3 {
   margin: 0;
   font-size: 18px;
   font-weight: 600;
   color: var(--ink);
 }
 
-.status-indicator {
-  display: flex;
+.state {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
+  gap: 7px;
+  padding: 5px 12px;
   border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.state .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.state.is-on {
+  color: var(--success);
   background: var(--success-soft);
 }
 
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+.state.is-off {
+  color: var(--muted);
+  background: var(--muted-soft);
 }
 
-.status-text {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--success);
-}
-
-.control-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
-.aerator-display {
-  display: flex;
-  justify-content: center;
-}
-
-.fan-icon-wrapper {
+.stage {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 18px;
+  padding: 18px;
+  border-radius: var(--radius);
+  background: linear-gradient(135deg, rgba(213, 236, 249, 0.55), rgba(234, 246, 253, 0.35));
 }
 
-.fan-icon {
-  position: relative;
-}
-
-.fan-icon svg {
+.fan svg {
+  width: 92px;
+  height: 92px;
+  color: var(--primary);
   transition: opacity var(--transition-fast);
 }
 
-.fan-icon svg.spinning {
-  animation: spin 2s linear infinite;
+.fan svg.spinning .blades {
+  animation: spin 2.4s linear infinite;
+  transform-origin: 60px 60px;
 }
 
 @keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-.aerator-info {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.ring-outer {
+  fill: none;
+  stroke: rgba(22, 143, 219, 0.18);
+  stroke-width: 2;
 }
 
-.pond-name {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink);
+.ring-inner {
+  fill: none;
+  stroke: rgba(22, 143, 219, 0.35);
+  stroke-width: 2.5;
 }
 
-.aerator-status {
+.blades path {
+  fill: currentColor;
+  opacity: 0.24;
+}
+
+.hub {
+  fill: #fff;
+  stroke: currentColor;
+  stroke-width: 2.5;
+}
+
+.stage-text {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
-.status-text-large {
-  font-size: 22px;
+.pond {
+  font-size: 14px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.state-lg {
+  font-size: 24px;
   font-weight: 700;
   line-height: 1.2;
 }
 
-.runtime-info {
-  font-size: 14px;
+.state-lg.is-on {
+  color: var(--success);
+}
+
+.state-lg.is-off {
   color: var(--muted);
 }
 
-.runtime-text {
-  font-weight: 600;
-  color: var(--ink-2);
-}
-
-.thresholds-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-  padding: 20px;
-  background: var(--sky-50);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-}
-
-.threshold-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.threshold-label {
+.speed-line {
   font-size: 13px;
   color: var(--muted);
 }
 
-.threshold-value {
+.thresholds {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--sky-50);
+  border: 1px solid var(--glass-border);
+}
+
+.label {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.value {
   font-size: 16px;
   font-weight: 600;
   color: var(--ink);
   font-family: var(--font-mono);
 }
 
-.control-actions {
-  display: flex;
-  justify-content: center;
+.value i {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--muted);
+  font-family: var(--font-sans);
 }
 
-.control-btn {
-  display: flex;
+.primary-btn {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  width: 100%;
-  height: 48px;
-  border-radius: var(--radius-md);
+  height: 46px;
   border: none;
-  font-size: 16px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, var(--primary), var(--cyan));
+  color: #fff;
+  font-family: inherit;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
-  transition: background var(--transition-fast), transform var(--transition-fast);
+  transition: filter var(--transition-fast), opacity var(--transition-fast);
 }
 
-.control-btn:hover {
-  transform: translateY(-2px);
+.primary-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
 }
 
-.control-btn.primary {
-  background: linear-gradient(135deg, var(--primary), var(--cyan));
-  color: white;
+.primary-btn.is-stop {
+  background: linear-gradient(135deg, #f08b8f, var(--danger));
 }
 
-.control-btn.primary:hover {
-  background: linear-gradient(135deg, var(--primary-strong), var(--cyan));
+.primary-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
-.speed-control {
+.speeds {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: 12px;
 }
 
-.speed-label {
-  font-size: 14px;
-  color: var(--muted);
-}
-
-.speed-buttons {
+.speed-btns {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
+  flex: 1;
 }
 
-.speed-btn {
-  padding: 10px 12px;
+.speed-btns button {
+  height: 36px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--glass);
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.6);
   color: var(--ink-2);
+  font-family: inherit;
   font-size: 14px;
-  font-weight: 500;
   cursor: pointer;
-  transition: background var(--transition-fast), color var(--transition-fast);
+  transition: all var(--transition-fast);
 }
 
-.speed-btn:hover {
-  background: var(--glass-strong);
-  color: var(--ink);
+.speed-btns button:hover {
+  border-color: var(--primary);
+  color: var(--primary-strong);
 }
 
-.speed-btn.is-active {
+.speed-btns button.is-active {
   background: var(--primary-soft);
   border-color: var(--primary);
   color: var(--primary-strong);
   font-weight: 600;
 }
 
-.control-footer {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-  display: flex;
-  justify-content: flex-end;
-}
-
-.settings-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 16px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--ink-2);
-  font-size: 14px;
-  cursor: pointer;
-  transition: background var(--transition-fast), color var(--transition-fast);
-}
-
-.settings-btn:hover {
-  background: var(--sky-50);
-  color: var(--ink);
-}
-
-/* 响应式 */
-@media (max-width: 768px) {
-  .aerator-control-card {
-    padding: 20px;
-  }
-
-  .thresholds-grid {
+@media (max-width: 620px) {
+  .thresholds {
     grid-template-columns: 1fr;
-    gap: 12px;
   }
 
-  .speed-buttons {
-    grid-template-columns: repeat(2, 1fr);
+  .speeds {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .speed-btns {
+    width: 100%;
   }
 }
 </style>

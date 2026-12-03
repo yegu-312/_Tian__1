@@ -4,10 +4,10 @@
    ========================================================================== */
 :root {
   /* ---- 背景 ---- */
-  --tech-bg-primary: linear-gradient(180deg, #f4fbfd 0%, #e9f4fa 100%);
+  --tech-bg-primary: linear-gradient(180deg, var(--sky-50) 0%, var(--sky-100) 100%);
   --tech-bg-secondary: var(--surface);
-  --tech-bg-surface: rgba(255, 255, 255, 0.82);
-  --tech-bg-card: #ffffff;
+  --tech-bg-surface: var(--glass);
+  --tech-bg-card: var(--surface);
   --tech-bg-hover: var(--surface-3);
   --tech-bg-active: var(--primary-soft);
 
@@ -15,13 +15,13 @@
   --tech-text-primary: var(--ink);
   --tech-text-secondary: var(--ink-2);
   --tech-text-tertiary: var(--muted);
-  --tech-text-muted: #93aec1;
+  --tech-text-muted: var(--muted);
   --tech-text-on-primary: var(--on-primary);
 
   /* ---- 边框 ---- */
   --tech-border-primary: 1px solid var(--border);
   --tech-border-secondary: 1px solid var(--surface-3);
-  --tech-border-glow: 1px solid rgba(11, 145, 205, 0.28);
+  --tech-border-glow: 1px solid rgba(22, 143, 219, 0.28);
   --tech-divider: var(--border);
 
   /* ---- 数据状态 ---- */
@@ -33,10 +33,10 @@
 
   /* ---- 品牌 ---- */
   --tech-primary: var(--primary);
-  --tech-primary-light: #35a8dd;
+  --tech-primary-light: var(--cyan);
   --tech-primary-dark: var(--primary-strong);
-  --tech-accent: var(--violet);
-  --tech-accent-light: #8b8fe6;
+  --tech-accent: var(--teal);
+  --tech-accent-light: var(--cyan);
 
   /* ---- 语义 ---- */
   --tech-success: var(--success);
@@ -45,18 +45,18 @@
   --tech-info: var(--info);
 
   /* ---- 发光（浅色下改用柔和外发光） ---- */
-  --tech-glow-primary: 0 8px 22px -12px rgba(11, 145, 205, 0.45);
-  --tech-glow-success: 0 8px 22px -12px rgba(23, 166, 115, 0.42);
-  --tech-glow-warning: 0 8px 22px -12px rgba(217, 138, 16, 0.42);
-  --tech-glow-danger: 0 8px 22px -12px rgba(217, 74, 69, 0.42);
-  --tech-glow-info: 0 8px 22px -12px rgba(43, 127, 212, 0.42);
-  --tech-glow-accent: 0 8px 22px -12px rgba(107, 111, 216, 0.4);
+  --tech-glow-primary: 0 8px 22px -12px rgba(22, 143, 219, 0.45);
+  --tech-glow-success: 0 8px 22px -12px rgba(23, 167, 122, 0.42);
+  --tech-glow-warning: 0 8px 22px -12px rgba(232, 162, 58, 0.42);
+  --tech-glow-danger: 0 8px 22px -12px rgba(230, 94, 99, 0.42);
+  --tech-glow-info: 0 8px 22px -12px rgba(39, 143, 225, 0.42);
+  --tech-glow-accent: 0 8px 22px -12px rgba(34, 190, 208, 0.4);
 
   /* ---- 阴影 ---- */
   --tech-shadow-sm: var(--shadow-sm);
   --tech-shadow-md: var(--shadow-md);
-  --tech-shadow-lg: 0 28px 56px -28px rgba(18, 60, 86, 0.34);
-  --tech-shadow-xl: 0 40px 80px -36px rgba(18, 60, 86, 0.38);
+  --tech-shadow-lg: var(--shadow-lg);
+  --tech-shadow-xl: 0 40px 80px -36px rgba(23, 61, 98, 0.38);
 
   /* ---- 圆角 ---- */
   --tech-radius-sm: var(--radius-sm);
@@ -170,7 +170,7 @@
 .tech-input:focus {
   outline: none;
   border-color: var(--tech-primary);
-  box-shadow: 0 0 0 3px rgba(11, 145, 205, 0.14);
+  box-shadow: 0 0 0 3px rgba(22, 143, 219, 0.14);
 }
 
 .tech-input::placeholder {
@@ -203,9 +203,19 @@
 }
 
 .tech-glass {
-  background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(14px);
-  border: var(--tech-border-primary);
+  background: var(--glass);
+  backdrop-filter: blur(14px) saturate(125%);
+  border: 1px solid var(--glass-border);
+}
+
+/* 参考图玻璃卡片：整站共用，避免每个组件重复写 blur/边框 */
+.glass-card {
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(14px) saturate(125%);
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
 }
 
 .tech-gradient-text {
