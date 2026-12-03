@@ -14,36 +14,43 @@ const emit = defineEmits<{ more: [] }>()
 
 const today = computed(() => props.cost?.today ?? null)
 
-const aeratorText = computed(() => {
-  const value = props.cost
-  if (!value) return '—'
-  if (!value.aeratorOn) return '已停机'
-  return value.gear ? `运行中 · ${value.gear} 档` : '运行中'
-})
-
 const cards = computed(() => {
   const value = today.value
+  const daily = props.cost?.daily ?? []
+  const recent = daily.slice(-7)
+  const bars = (key: 'energyKwh' | 'cost' | 'runtimeMinutes') => {
+    const values = recent.map((item) => item[key])
+    const max = Math.max(...values, 1)
+    return values.map((item) => Math.max(12, Math.round((item / max) * 100)))
+  }
+
   return [
     {
       key: 'energy',
+      tone: 'blue',
       icon: 'bolt',
       title: '今日用电',
       value: value ? num(value.energyKwh, 2) : '—',
       unit: 'kWh',
+      bars: bars('energyKwh'),
     },
     {
       key: 'cost',
+      tone: 'amber',
       icon: 'wallet',
       title: '今日电费',
       value: value ? money(value.cost) : '—',
       unit: '',
+      bars: bars('cost'),
     },
     {
       key: 'runtime',
+      tone: 'teal',
       icon: 'clock',
       title: '运行时长',
       value: value ? num(value.runtimeMinutes / 60, 1) : '—',
       unit: 'h',
+      bars: bars('runtimeMinutes'),
     },
   ]
 })
@@ -60,7 +67,7 @@ const cards = computed(() => {
     </header>
 
     <div class="cards">
-      <div v-for="card in cards" :key="card.key" class="cell">
+      <div v-for="card in cards" :key="card.key" class="cell" :data-tone="card.tone">
         <div class="cell-head">
           <AssetIcon :name="card.icon" :size="16" class="cell-icon" />
           <span>{{ card.title }}</span>
@@ -68,27 +75,12 @@ const cards = computed(() => {
         <div class="cell-value">
           {{ card.value }}<i v-if="card.unit">{{ card.unit }}</i>
         </div>
+        <div class="bars" aria-hidden="true">
+          <i v-for="(height, index) in card.bars" :key="index" :style="{ height: `${height}%` }" />
+        </div>
       </div>
     </div>
 
-    <div class="kvs">
-      <div class="kv">
-        <span>当前电价</span>
-        <b>{{ cost ? `${num(cost.currentPrice, 3)} 元/kWh` : '—' }}</b>
-      </div>
-      <div class="kv">
-        <span>时段</span>
-        <b>{{ cost?.currentPeriodDesc ?? '—' }}</b>
-      </div>
-      <div class="kv">
-        <span>近 7 天电费</span>
-        <b>{{ cost ? money(cost.last7Days.cost) : '—' }}</b>
-      </div>
-      <div class="kv">
-        <span>增氧机</span>
-        <b>{{ aeratorText }}</b>
-      </div>
-    </div>
   </div>
 </template>
 
@@ -96,8 +88,8 @@ const cards = computed(() => {
 .summary {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 22px 24px;
+  gap: 10px;
+  padding: 14px 16px;
 }
 
 .head {
@@ -118,7 +110,7 @@ const cards = computed(() => {
 
 .title h3 {
   margin: 0;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--ink);
 }
@@ -138,19 +130,28 @@ const cards = computed(() => {
 }
 
 .cards {
+  flex: 1;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  gap: 0;
 }
 
 .cell {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border-radius: var(--radius-md);
-  background: rgba(245, 251, 255, 0.75);
-  border: 1px solid var(--glass-border);
+  gap: 7px;
+  min-width: 0;
+  padding: 2px 14px 0;
+  border-right: 1px solid var(--glass-border);
+}
+
+.cell:first-child {
+  padding-left: 0;
+}
+
+.cell:last-child {
+  padding-right: 0;
+  border-right: none;
 }
 
 .cell-head {
@@ -159,6 +160,7 @@ const cards = computed(() => {
   gap: 6px;
   font-size: 12.5px;
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .cell-icon {
@@ -181,29 +183,27 @@ const cards = computed(() => {
   color: var(--muted);
 }
 
-.kvs {
+.bars {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 14px;
-  border-top: 1px solid var(--glass-border);
+  align-items: flex-end;
+  gap: 3px;
+  height: 34px;
+  margin-top: auto;
 }
 
-.kv {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 13.5px;
+.bars i {
+  flex: 1;
+  min-width: 3px;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(180deg, rgba(22, 143, 219, 0.85), rgba(22, 143, 219, 0.3));
 }
 
-.kv span {
-  color: var(--muted);
+.cell[data-tone='amber'] .bars i {
+  background: linear-gradient(180deg, rgba(232, 162, 58, 0.85), rgba(232, 162, 58, 0.28));
 }
 
-.kv b {
-  font-weight: 600;
-  color: var(--ink);
+.cell[data-tone='teal'] .bars i {
+  background: linear-gradient(180deg, rgba(32, 187, 170, 0.85), rgba(32, 187, 170, 0.28));
 }
 
 @media (max-width: 620px) {

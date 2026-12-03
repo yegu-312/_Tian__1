@@ -5,7 +5,6 @@ import AssetIcon from '@/components/reference/AssetIcon.vue'
 
 interface Props {
   alerts: Alert[]
-  pending: number
 }
 
 defineProps<Props>()
@@ -24,13 +23,12 @@ const emit = defineEmits<{ more: [] }>()
     </header>
 
     <ul v-if="alerts.length" class="list">
-      <li v-for="alert in alerts" :key="alert.id">
-        <span class="pill" :data-tone="alertTone(alert.level)">{{ alert.levelDesc }}</span>
+      <li v-for="alert in alerts" :key="alert.id" :title="alert.message">
         <div class="body">
-          <div class="message">{{ alert.message }}</div>
-          <div class="meta">{{ alert.pondName }} · {{ dateTime(alert.pondTime) }}</div>
+          <div class="message">{{ alert.pondName || '鱼塘' }} · {{ alert.alertTypeDesc }}</div>
+          <div class="meta">{{ dateTime(alert.pondTime) }}</div>
         </div>
-        <span class="status">{{ alert.statusDesc }}</span>
+        <span class="pill" :data-tone="alertTone(alert.level)">{{ alert.levelDesc }}</span>
       </li>
     </ul>
 
@@ -39,12 +37,6 @@ const emit = defineEmits<{ more: [] }>()
       <strong>当前没有告警</strong>
       <span>鱼塘指标均在安全范围内</span>
     </div>
-
-    <footer class="foot">
-      <span class="foot-label">待处理</span>
-      <b class="foot-value">{{ pending }}</b>
-      <span class="foot-unit">条</span>
-    </footer>
   </div>
 </template>
 
@@ -52,8 +44,8 @@ const emit = defineEmits<{ more: [] }>()
 .alerts {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 22px 24px;
+  gap: 10px;
+  padding: 14px 16px;
 }
 
 .head {
@@ -74,7 +66,7 @@ const emit = defineEmits<{ more: [] }>()
 
 .title h3 {
   margin: 0;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--ink);
 }
@@ -99,7 +91,7 @@ const emit = defineEmits<{ more: [] }>()
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 0;
   flex: 1;
   justify-content: flex-start;
 }
@@ -108,17 +100,19 @@ const emit = defineEmits<{ more: [] }>()
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px;
-  border-radius: var(--radius-md);
-  background: rgba(245, 251, 255, 0.7);
-  border: 1px solid var(--glass-border);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.list li:last-child {
+  border-bottom: none;
 }
 
 .pill {
   flex-shrink: 0;
-  padding: 3px 10px;
+  padding: 2px 9px;
   border-radius: 999px;
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--tone, var(--info));
   background: var(--tone-soft, var(--info-soft));
@@ -130,7 +124,7 @@ const emit = defineEmits<{ more: [] }>()
 }
 
 .message {
-  font-size: 14.5px;
+  font-size: 13.5px;
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
@@ -138,15 +132,9 @@ const emit = defineEmits<{ more: [] }>()
 }
 
 .meta {
-  margin-top: 3px;
-  font-size: 12.5px;
+  margin-top: 2px;
+  font-size: 11.5px;
   color: var(--muted);
-}
-
-.status {
-  flex-shrink: 0;
-  font-size: 12.5px;
-  color: var(--ink-2);
 }
 
 .empty {
@@ -176,28 +164,4 @@ const emit = defineEmits<{ more: [] }>()
   color: var(--muted);
 }
 
-.foot {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding-top: 12px;
-  border-top: 1px solid var(--glass-border);
-}
-
-.foot-label {
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.foot-value {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--danger);
-  font-variant-numeric: tabular-nums;
-}
-
-.foot-unit {
-  font-size: 13px;
-  color: var(--muted);
-}
 </style>

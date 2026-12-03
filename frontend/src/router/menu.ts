@@ -16,7 +16,7 @@ export const farmMenu: MenuGroup[] = [
   {
     title: '监控',
     items: [
-      { path: '/overview', label: '实时监控', icon: 'gauge' },
+      { path: '/overview', label: '控制中心', icon: 'gauge' },
       { path: '/water', label: '水质检测', icon: 'droplet' },
       { path: '/metric-do', label: '指标分析', icon: 'chart' },
       { path: '/alerts', label: '告警中心', icon: 'bell' },

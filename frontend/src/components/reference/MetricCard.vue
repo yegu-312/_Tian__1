@@ -37,15 +37,22 @@ const statusText = computed(
     </div>
 
     <p v-if="hint" class="hint">{{ hint }}</p>
+
+    <svg class="spark" viewBox="0 0 180 42" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 29 C 24 14, 42 38, 68 24 S 112 10, 138 22 S 166 31, 180 18" />
+      <path d="M0 36 C 30 24, 52 40, 82 31 S 124 20, 180 32" class="spark-2" />
+    </svg>
   </article>
 </template>
 
 <style scoped>
 .metric {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 20px 22px;
+  gap: 7px;
+  padding: 14px 16px 16px;
+  overflow: hidden;
   border-radius: var(--radius);
   background: var(--glass);
   border: 1px solid var(--glass-border);
@@ -69,10 +76,10 @@ const statusText = computed(
 .icon {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
-  border-radius: 11px;
+  border-radius: 9px;
   background: linear-gradient(140deg, var(--sky-50), var(--sky-200));
   color: var(--primary-strong);
 }
@@ -95,7 +102,7 @@ const statusText = computed(
 .title {
   flex: 1;
   min-width: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink-2);
   white-space: nowrap;
@@ -105,9 +112,9 @@ const statusText = computed(
 
 .state {
   flex-shrink: 0;
-  padding: 3px 10px;
+  padding: 2px 9px;
   border-radius: 999px;
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--info);
   background: var(--info-soft);
@@ -135,7 +142,7 @@ const statusText = computed(
 }
 
 .number {
-  font-size: 34px;
+  font-size: 28px;
   font-weight: 700;
   line-height: 1.1;
   color: var(--ink);
@@ -143,23 +150,59 @@ const statusText = computed(
 }
 
 .unit {
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--muted);
 }
 
 .hint {
-  margin: 0;
-  font-size: 13px;
+  position: relative;
+  z-index: 1;
+  margin: 0 0 8px;
+  font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.spark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  width: 100%;
+  height: 28px;
+  color: var(--info);
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.spark path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+
+.spark .spark-2 {
+  opacity: 0.55;
+}
+
+.metric[data-status='good'] .spark {
+  color: var(--success);
+}
+
+.metric[data-status='warning'] .spark {
+  color: var(--warning);
+}
+
+.metric[data-status='danger'] .spark {
+  color: var(--danger);
+}
+
 @media (max-width: 1400px) {
   .number {
-    font-size: 30px;
+    font-size: 25px;
   }
 }
 </style>

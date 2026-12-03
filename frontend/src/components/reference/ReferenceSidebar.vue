@@ -51,15 +51,7 @@ const groupLabels = {
   <aside class="reference-sidebar" :class="{ 'is-collapsed': collapsed }">
     <!-- 品牌标识 -->
     <div class="brand">
-      <div class="brand-mark">
-        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          <path d="M5 17c4.5-6 9-8 12.5-8 2.8 0 5.2 1.2 7 3.2-1.8 5-5.6 8.3-10.6 8.3-3.3 0-6.3-1.2-8.9-3.5Z" fill="#168FDB" opacity="0.15" />
-          <path d="M6 17.2c4.2-5.4 8.4-7.4 11.6-7.4 2.6 0 4.8 1 6.5 2.8" stroke="#168FDB" stroke-width="2" stroke-linecap="round" />
-          <path d="M24.6 12.4 28 10.2v10.6l-3.4-2.2" fill="#168FDB" opacity="0.55" />
-          <circle cx="13" cy="16.4" r="1.1" fill="#168FDB" />
-          <path d="M5 23.4c2.4-1.4 4.8-1.4 7.2 0s4.8 1.4 7.2 0 4.8-1.4 7.2 0" stroke="#168FDB" stroke-width="1.8" stroke-linecap="round" opacity="0.5" />
-        </svg>
-      </div>
+      <img src="/assets/brand/app-icon.svg" alt="AquaGuard" class="brand-mark" />
       <div v-if="!collapsed" class="brand-text">
         <div class="brand-name">AquaGuard</div>
         <div class="brand-sub">智慧鱼塘</div>
@@ -132,9 +124,9 @@ const groupLabels = {
 .brand {
   display: flex;
   align-items: center;
-  gap: 12px;
-  height: 72px;
-  padding: 0 20px;
+  gap: 11px;
+  height: 76px;
+  padding: 0 18px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
@@ -145,18 +137,12 @@ const groupLabels = {
 }
 
 .brand-mark {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
+  display: block;
+  width: 44px;
+  height: 44px;
   flex-shrink: 0;
-  border-radius: 12px;
-  background: linear-gradient(140deg, var(--sky-50), var(--sky-100));
-}
-
-.brand-mark svg {
-  width: 28px;
-  height: 28px;
+  border-radius: 13px;
+  box-shadow: 0 6px 14px rgba(22, 143, 219, 0.2);
 }
 
 .brand-name {
@@ -219,10 +205,17 @@ const groupLabels = {
 }
 
 .nav-item.is-active {
-  background: var(--primary-soft);
-  border-color: rgba(22, 143, 219, 0.22);
-  color: var(--primary-strong);
+  background: linear-gradient(135deg, #1e8fdd 0%, #45b1ed 100%);
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #fff;
   font-weight: 600;
+  box-shadow: 0 8px 18px rgba(22, 143, 219, 0.22);
+}
+
+.nav-item.is-active .nav-icon-wrapper,
+.nav-item.is-active .nav-chevron {
+  color: #fff;
+  opacity: 1;
 }
 
 .nav-item.is-collapsed {
@@ -285,12 +278,14 @@ const groupLabels = {
 
 /* ---------- 侧边栏宣传卡 ---------- */
 .sidebar-promo {
-  margin: 12px 16px 20px;
-  border-radius: var(--radius);
+  margin: 14px 16px 18px;
+  border-radius: 16px;
   overflow: hidden;
   aspect-ratio: var(--sidebar-promo-ratio);
   flex-shrink: 0;
   background: var(--sky-100);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 10px 24px rgba(27, 96, 142, 0.12);
 }
 
 .promo-image {

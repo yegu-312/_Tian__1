@@ -4,12 +4,12 @@ import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 import { useRealtimeStore } from '@/stores/realtime'
 import { usePondStore } from '@/stores/pond'
-import { useUiStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
-import { aeratorApi, alertApi, clockApi, electricityApi } from '@/api/farm'
+import { alertApi, electricityApi } from '@/api/farm'
 import type { Alert, ElectricityCost } from '@/api/types'
 import { clockTime, doLevel, num } from '@/utils/format'
 import IntrusionMonitor from '@/components/vision/IntrusionMonitor.vue'
+import VideoPreviewCard from '@/components/reference/VideoPreviewCard.vue'
 import MetricCard from '@/components/reference/MetricCard.vue'
 import OxygenTrendChart from '@/components/reference/OxygenTrendChart.vue'
 import AeratorControl from '@/components/reference/AeratorControl.vue'
@@ -19,16 +19,13 @@ import DailySummary from '@/components/reference/DailySummary.vue'
 const router = useRouter()
 const realtime = useRealtimeStore()
 const pondStore = usePondStore()
-const ui = useUiStore()
 const auth = useAuthStore()
 
 const { data: live } = storeToRefs(realtime)
 const { activePond, hasActivePonds } = storeToRefs(pondStore)
-const { pendingAlerts } = storeToRefs(ui)
-
-const busy = ref(false)
 const alerts = ref<Alert[]>([])
 const cost = ref<ElectricityCost | null>(null)
+const videoOpen = ref(false)
 
 type Status = 'good' | 'warning' | 'danger'
 
@@ -95,34 +92,11 @@ const metrics = computed<MetricItem[]>(() => {
 
 async function loadSide() {
   const [alertPage, costData] = await Promise.all([
-    alertApi.list({ size: 4 }),
+    alertApi.list({ size: 3 }),
     electricityApi.cost(pondStore.activeId ?? undefined),
   ])
   alerts.value = alertPage.records
   cost.value = costData
-}
-
-async function toggleAerator() {
-  if (!live.value) return
-  busy.value = true
-  try {
-    await aeratorApi.manual(!live.value.aeratorOn, pondStore.activeId ?? undefined)
-    await realtime.refresh(pondStore.activeId)
-    ui.success(live.value.aeratorOn ? '增氧机已停机' : '增氧机已启动')
-  } catch (e) {
-    ui.error((e as Error).message)
-  } finally {
-    busy.value = false
-  }
-}
-
-async function setSpeed(value: number) {
-  try {
-    await clockApi.speed(value, pondStore.activeId ?? undefined)
-    await realtime.refresh(pondStore.activeId)
-  } catch (e) {
-    ui.error((e as Error).message)
-  }
 }
 
 onMounted(loadSide)
@@ -162,25 +136,28 @@ onMounted(loadSide)
         <AeratorControl
           :live="live"
           :pond-name="activePond?.pondName"
-          :busy="busy"
-          @toggle="toggleAerator"
-          @speed="setSpeed"
+          @settings="router.push('/aerator')"
         />
       </section>
 
       <section class="row-cards">
-        <RecentAlerts
-          :alerts="alerts"
-          :pending="pendingAlerts"
-          @more="router.push('/alerts')"
+        <VideoPreviewCard
+          :pond-name="activePond?.pondName"
+          @open="videoOpen = true"
         />
+        <RecentAlerts :alerts="alerts" @more="router.push('/alerts')" />
         <DailySummary :cost="cost" @more="router.push('/electricity')" />
       </section>
-
-      <section class="vision-panel glass-card">
-        <IntrusionMonitor :pond-id="pondStore.activeId ?? undefined" />
-      </section>
     </template>
+
+    <Teleport to="body">
+      <div v-if="videoOpen" class="vision-modal" @click.self="videoOpen = false">
+        <div class="vision-dialog">
+          <button type="button" class="vision-close" aria-label="关闭" @click="videoOpen = false">×</button>
+          <IntrusionMonitor :pond-id="pondStore.activeId ?? undefined" />
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -188,12 +165,12 @@ onMounted(loadSide)
 .overview {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 16px;
 }
 
 .welcome h1 {
-  margin: 0 0 6px;
-  font-size: 28px;
+  margin: 0 0 4px;
+  font-size: 26px;
   font-weight: 700;
   letter-spacing: -0.4px;
   color: var(--ink);
@@ -201,7 +178,7 @@ onMounted(loadSide)
 
 .welcome p {
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   color: var(--ink-2);
 }
 
@@ -215,32 +192,60 @@ onMounted(loadSide)
 .metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
+  gap: 16px;
 }
 
 .row-chart {
   display: grid;
   grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
-  gap: 22px;
+  gap: 16px;
   align-items: stretch;
-}
-
-.vision-panel {
-  padding: 8px 10px;
-}
-
-.vision-panel :deep(.card) {
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  overflow: visible;
 }
 
 .row-cards {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px;
+  grid-template-columns: 1.05fr 1.05fr 1fr;
+  gap: 16px;
   align-items: stretch;
+}
+
+.vision-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(7, 31, 49, 0.52);
+  backdrop-filter: blur(5px);
+}
+
+.vision-dialog {
+  position: relative;
+  width: min(1120px, 94vw);
+  max-height: 88vh;
+  overflow: auto;
+  padding: 10px;
+  border-radius: var(--radius-lg);
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-lg);
+}
+
+.vision-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 2;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--glass-border);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--ink-2);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
 }
 
 @media (max-width: 1400px) {
@@ -253,6 +258,12 @@ onMounted(loadSide)
   }
 }
 
+@media (max-width: 1180px) {
+  .row-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 960px) {
   .metrics,
   .row-cards {
@@ -260,7 +271,7 @@ onMounted(loadSide)
   }
 
   .welcome h1 {
-    font-size: 24px;
+    font-size: 22px;
   }
 }
 </style>

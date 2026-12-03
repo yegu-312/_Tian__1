@@ -6,18 +6,15 @@ import AssetIcon from '@/components/reference/AssetIcon.vue'
 interface Props {
   live?: Realtime | null
   pondName?: string
-  busy?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   live: null,
   pondName: '',
-  busy: false,
 })
 
 const emit = defineEmits<{
-  toggle: []
-  speed: [value: number]
+  settings: []
 }>()
 
 const running = computed(() => props.live?.aeratorOn ?? false)
@@ -78,31 +75,10 @@ const thresholds = computed(
       </div>
     </div>
 
-    <button
-      type="button"
-      class="primary-btn"
-      :class="{ 'is-stop': running }"
-      :disabled="busy || !live"
-      @click="emit('toggle')"
-    >
-      <AssetIcon :name="running ? 'pause' : 'play'" :size="16" />
-      {{ running ? '手动停机' : '手动增氧' }}
+    <button type="button" class="settings-btn" @click="emit('settings')">
+      <AssetIcon name="settings" :size="16" />
+      设备设置
     </button>
-
-    <div class="speeds">
-      <span class="label">增氧档位</span>
-      <div class="speed-btns">
-        <button
-          v-for="level in [1, 2, 3, 4]"
-          :key="level"
-          type="button"
-          :class="{ 'is-active': speed === level }"
-          @click="emit('speed', level)"
-        >
-          {{ level }} 档
-        </button>
-      </div>
-    </div>
   </div>
 </template>
 
@@ -110,8 +86,8 @@ const thresholds = computed(
 .aerator {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 22px 24px;
+  gap: 10px;
+  padding: 16px 18px;
 }
 
 .head {
@@ -133,7 +109,7 @@ const thresholds = computed(
 
 .title h3 {
   margin: 0;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--ink);
 }
@@ -142,9 +118,9 @@ const thresholds = computed(
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 5px 12px;
+  padding: 4px 10px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -168,15 +144,15 @@ const thresholds = computed(
 .stage {
   display: flex;
   align-items: center;
-  gap: 18px;
-  padding: 18px;
+  gap: 12px;
+  padding: 10px;
   border-radius: var(--radius);
   background: linear-gradient(135deg, rgba(213, 236, 249, 0.55), rgba(234, 246, 253, 0.35));
 }
 
 .fan svg {
-  width: 92px;
-  height: 92px;
+  width: 68px;
+  height: 68px;
   color: var(--primary);
   transition: opacity var(--transition-fast);
 }
@@ -223,7 +199,7 @@ const thresholds = computed(
 }
 
 .pond {
-  font-size: 14px;
+  font-size: 12.5px;
   color: var(--ink-2);
   white-space: nowrap;
   overflow: hidden;
@@ -231,7 +207,7 @@ const thresholds = computed(
 }
 
 .state-lg {
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 700;
   line-height: 1.2;
 }
@@ -258,20 +234,20 @@ const thresholds = computed(
 .cell {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 12px;
+  gap: 3px;
+  padding: 8px;
   border-radius: var(--radius-md);
   background: var(--sky-50);
   border: 1px solid var(--glass-border);
 }
 
 .label {
-  font-size: 12.5px;
+  font-size: 11.5px;
   color: var(--muted);
 }
 
 .value {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink);
   font-family: var(--font-mono);
@@ -284,85 +260,31 @@ const thresholds = computed(
   font-family: var(--font-sans);
 }
 
-.primary-btn {
+.settings-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 46px;
-  border: none;
-  border-radius: var(--radius-md);
-  background: linear-gradient(135deg, var(--primary), var(--cyan));
-  color: #fff;
-  font-family: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: filter var(--transition-fast), opacity var(--transition-fast);
-}
-
-.primary-btn:hover:not(:disabled) {
-  filter: brightness(1.06);
-}
-
-.primary-btn.is-stop {
-  background: linear-gradient(135deg, #f08b8f, var(--danger));
-}
-
-.primary-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.speeds {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.speed-btns {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-  flex: 1;
-}
-
-.speed-btns button {
-  height: 36px;
-  border-radius: var(--radius-md);
+  height: 38px;
   border: 1px solid var(--border-strong);
-  background: rgba(255, 255, 255, 0.6);
-  color: var(--ink-2);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.68);
+  color: var(--primary-strong);
   font-family: inherit;
-  font-size: 14px;
+  font-size: 13.5px;
+  font-weight: 600;
   cursor: pointer;
   transition: all var(--transition-fast);
 }
 
-.speed-btns button:hover {
+.settings-btn:hover {
+  background: var(--sky-50);
   border-color: var(--primary);
-  color: var(--primary-strong);
-}
-
-.speed-btns button.is-active {
-  background: var(--primary-soft);
-  border-color: var(--primary);
-  color: var(--primary-strong);
-  font-weight: 600;
 }
 
 @media (max-width: 620px) {
   .thresholds {
     grid-template-columns: 1fr;
-  }
-
-  .speeds {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .speed-btns {
-    width: 100%;
   }
 }
 </style>
