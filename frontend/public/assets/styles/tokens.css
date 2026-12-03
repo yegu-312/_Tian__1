@@ -1,0 +1,24 @@
+:root {
+  /* Palette sampled/derived to match image(8): pale sky, clear water, navy text, bright blue actions */
+  --ag-ink: #173D62;
+  --ag-ink-soft: #436D91;
+  --ag-muted: #7896AF;
+  --ag-primary: #168FDB;
+  --ag-primary-strong: #0877C8;
+  --ag-cyan: #22BED0;
+  --ag-teal: #20BBAA;
+  --ag-sky-50: #F5FBFF;
+  --ag-sky-100: #EAF6FD;
+  --ag-sky-200: #D5ECF9;
+  --ag-glass: rgba(245, 251, 255, .76);
+  --ag-glass-strong: rgba(248, 253, 255, .88);
+  --ag-glass-border: rgba(255, 255, 255, .82);
+  --ag-success: #17A77A;
+  --ag-warning: #E8A23A;
+  --ag-danger: #E65E63;
+  --ag-info: #278FE1;
+  --ag-shadow-glass: 0 12px 36px rgba(27, 96, 142, .14);
+  --ag-radius-card: 18px;
+  --ag-radius-control: 12px;
+  --ag-sidebar-promo-ratio: 181 / 141;
+}

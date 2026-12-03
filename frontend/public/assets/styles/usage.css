@@ -1,0 +1,26 @@
+@import './tokens.css';
+/* 页面主背景：与参考截图同一张图横跨整个工作区 */
+.app-shell {
+  min-height: 100vh;
+  background: url('/assets/background/pond-dashboard-background.webp') center / cover fixed no-repeat;
+  color: var(--ag-ink);
+}
+
+/* 客户端左侧栏宣传卡：严格使用参考图裁切比例 181:141 */
+.sidebar-promo {
+  width: 100%;
+  aspect-ratio: 181 / 141;
+  overflow: hidden;
+  border-radius: 16px;
+  background: url('/assets/sidebar/sidebar-promo-card.webp') center / cover no-repeat;
+}
+
+/* 玻璃卡片：保持参考图的透背景效果 */
+.glass-card {
+  background: var(--ag-glass);
+  border: 1px solid var(--ag-glass-border);
+  border-radius: var(--ag-radius-card);
+  box-shadow: var(--ag-shadow-glass);
+  backdrop-filter: blur(14px) saturate(125%);
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
+}
