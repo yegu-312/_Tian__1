@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { MenuItem } from '@/types/menu'
+import type { MenuItem } from '@/router/menu'
 
 interface Props {
   items: MenuItem[]
@@ -106,13 +106,8 @@ const handleItemClick = (item: MenuItem) => {
             <div class="item-content" v-if="!collapsed">
               <span class="item-label">{{ item.label }}</span>
               <span class="item-badge" v-if="item.badge">
-                {{ item.badge }}
+                {{ item.badge > 99 ? '99+' : item.badge }}
               </span>
-            </div>
-
-            <!-- 子菜单指示器 -->
-            <div class="item-arrow" v-if="item.children && !collapsed">
-              <span>›</span>
             </div>
 
             <!-- 悬停效果 -->
@@ -424,16 +419,10 @@ const handleItemClick = (item: MenuItem) => {
   background: rgba(255, 255, 255, 0.2);
 }
 
-/* 响应式 */
-@media (max-width: 768px) {
-  .tech-sidebar:not(.collapsed) {
-    width: 240px;
-  }
-}
-
-@media (max-width: 480px) {
+/* 响应式：窄屏改为顶部横向导航，与 TechAppShell 的纵向堆叠保持一致 */
+@media (max-width: 960px) {
   .tech-sidebar {
-    width: 100% !important;
+    width: 100%;
     height: auto;
     border-right: none;
     border-bottom: var(--tech-border-primary);

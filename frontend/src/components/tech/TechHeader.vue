@@ -1,201 +1,125 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
-import { format } from 'date-fns'
-import { zhCN } from 'date-fns/locale'
+/* ==== AquaGuard · 科技主题顶栏 ====
+ * 纯展示组件：时间由自身驱动，其余信息全部由父级传入，不做任何模拟数据。
+ */
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import dayjs from 'dayjs'
+import 'dayjs/locale/zh-cn'
+
+interface LocationInfo {
+  city: string
+  district: string
+  farm: string
+}
+
+interface WeatherInfo {
+  temp: number
+  text: string
+  icon: string
+}
 
 interface Props {
   title?: string
   subtitle?: string
-  showTime?: boolean
-  showWeather?: boolean
-  showLocation?: boolean
+  location?: LocationInfo | null
+  weather?: WeatherInfo | null
+  pendingAlerts?: number
+  userName?: string
+  userRole?: string
   showActions?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   title: '',
   subtitle: '',
-  showTime: true,
-  showWeather: true,
-  showLocation: true,
-  showActions: true
+  location: null,
+  weather: null,
+  pendingAlerts: 0,
+  userName: '',
+  userRole: '',
+  showActions: true,
 })
 
 const emit = defineEmits<{
-  'time-click': []
-  'weather-click': []
-  'location-click': []
-  'action-click': [action: string]
+  refresh: []
+  alerts: []
+  settings: []
+  user: []
 }>()
 
-// 实时时间
-const currentTime = ref<Date>(new Date())
-const timeInterval = ref<NodeJS.Timeout>()
+dayjs.locale('zh-cn')
 
-const formattedTime = computed(() => {
-  return format(currentTime.value, 'HH:mm:ss', { locale: zhCN })
-})
+const now = ref(dayjs())
+let timer: number | undefined
 
-const formattedDate = computed(() => {
-  return format(currentTime.value, 'yyyy年MM月dd日 EEEE', { locale: zhCN })
-})
+const clock = computed(() => now.value.format('HH:mm:ss'))
+const calendar = computed(() => now.value.format('YYYY年M月D日 dddd'))
 
-// 模拟天气数据
-const weatherData = ref({
-  temp: 27,
-  condition: '中雨',
-  humidity: 85,
-  icon: '🌧️'
-})
-
-// 模拟位置数据
-const locationData = ref({
-  city: '南昌市',
-  district: '东湖区',
-  farm: '智能养殖场'
-})
-
-// 通知数量
-const notificationCount = ref(92)
-
-// 用户信息
-const userInfo = ref({
-  name: '张建国',
-  role: '养殖户',
-  avatar: '张'
-})
-
-const startTimeUpdate = () => {
-  timeInterval.value = setInterval(() => {
-    currentTime.value = new Date()
-  }, 1000)
-}
-
-const stopTimeUpdate = () => {
-  if (timeInterval.value) {
-    clearInterval(timeInterval.value)
-  }
-}
+const userInitial = computed(() => props.userName.slice(0, 1) || '—')
+const alertBadge = computed(() => (props.pendingAlerts > 99 ? '99+' : String(props.pendingAlerts)))
 
 onMounted(() => {
-  startTimeUpdate()
+  timer = window.setInterval(() => (now.value = dayjs()), 1000)
 })
 
 onBeforeUnmount(() => {
-  stopTimeUpdate()
+  if (timer) window.clearInterval(timer)
 })
-
-const handleTimeClick = () => {
-  emit('time-click')
-}
-
-const handleWeatherClick = () => {
-  emit('weather-click')
-}
-
-const handleLocationClick = () => {
-  emit('location-click')
-}
-
-const handleActionClick = (action: string) => {
-  emit('action-click', action)
-}
-
-const handleUserClick = () => {
-  emit('action-click', 'user')
-}
 </script>
 
 <template>
   <header class="tech-header">
-    <!-- 背景发光效果 -->
-    <div class="header-background"></div>
-    <div class="header-glow"></div>
+    <div class="header-glow" />
 
-    <!-- 左侧：标题和面包屑 -->
     <div class="header-left">
-      <div class="header-title" v-if="title">
+      <div class="header-title">
         <h1 class="title-text">{{ title }}</h1>
-        <div class="title-sub" v-if="subtitle">{{ subtitle }}</div>
+        <p v-if="subtitle" class="title-sub">{{ subtitle }}</p>
       </div>
-
-      <!-- 面包屑导航 -->
-      <div class="breadcrumb" v-if="$slots.breadcrumb">
-        <slot name="breadcrumb"></slot>
-      </div>
+      <slot name="leading" />
     </div>
 
-    <!-- 右侧：信息区域 -->
     <div class="header-right">
-      <!-- 位置信息 -->
-      <div
-        class="info-item location"
-        v-if="showLocation"
-        @click="handleLocationClick"
-      >
-        <div class="info-icon">📍</div>
-        <div class="info-content">
-          <div class="info-main">{{ locationData.city }}{{ locationData.district }}</div>
-          <div class="info-sub">{{ locationData.farm }}</div>
-        </div>
-        <div class="info-arrow">⌄</div>
-      </div>
-
-      <!-- 天气信息 -->
-      <div
-        class="info-item weather"
-        v-if="showWeather"
-        @click="handleWeatherClick"
-      >
-        <div class="info-icon">{{ weatherData.icon }}</div>
-        <div class="info-content">
-          <div class="info-main">{{ weatherData.temp }}° {{ weatherData.condition }}</div>
-          <div class="info-sub">湿度 {{ weatherData.humidity }}%</div>
+      <div v-if="location" class="info-chip">
+        <span class="chip-icon">📍</span>
+        <div class="chip-text">
+          <span class="chip-main">{{ location.city }}{{ location.district }}</span>
+          <span class="chip-sub">{{ location.farm }}</span>
         </div>
       </div>
 
-      <!-- 时间信息 -->
-      <div
-        class="info-item time"
-        v-if="showTime"
-        @click="handleTimeClick"
-      >
-        <div class="info-icon">
-          <div class="time-dot tech-pulse"></div>
-        </div>
-        <div class="info-content">
-          <div class="info-main">{{ formattedTime }}</div>
-          <div class="info-sub">{{ formattedDate }}</div>
+      <div v-if="weather" class="info-chip">
+        <span class="chip-icon">{{ weather.icon }}</span>
+        <div class="chip-text">
+          <span class="chip-main">{{ Math.round(weather.temp) }}° {{ weather.text }}</span>
+          <span class="chip-sub">实时天气</span>
         </div>
       </div>
 
-      <!-- 操作按钮 -->
-      <div class="action-buttons" v-if="showActions">
-        <button class="action-btn refresh" @click="handleActionClick('refresh')">
-          <span class="btn-icon">⟳</span>
+      <div class="info-chip clock">
+        <span class="live-dot" />
+        <div class="chip-text">
+          <span class="chip-main mono">{{ clock }}</span>
+          <span class="chip-sub">{{ calendar }}</span>
+        </div>
+      </div>
+
+      <div v-if="showActions" class="actions">
+        <button class="icon-btn" title="刷新数据" @click="emit('refresh')">⟳</button>
+        <button class="icon-btn" title="告警中心" @click="emit('alerts')">
+          🔔
+          <span v-if="pendingAlerts > 0" class="badge">{{ alertBadge }}</span>
         </button>
-
-        <button class="action-btn notifications" @click="handleActionClick('notifications')">
-          <span class="btn-icon">🔔</span>
-          <span class="btn-badge" v-if="notificationCount > 0">{{ notificationCount > 99 ? '99+' : notificationCount }}</span>
-        </button>
-
-        <button class="action-btn settings" @click="handleActionClick('settings')">
-          <span class="btn-icon">⚙️</span>
-        </button>
+        <button class="icon-btn" title="系统设置" @click="emit('settings')">⚙</button>
       </div>
 
-      <!-- 用户信息 -->
-      <div class="user-info" @click="handleUserClick">
-        <div class="user-avatar">
-          {{ userInfo.avatar }}
-        </div>
-        <div class="user-details">
-          <div class="user-name">{{ userInfo.name }}</div>
-          <div class="user-role">{{ userInfo.role }}</div>
-        </div>
-        <div class="user-menu">⋮</div>
-      </div>
+      <button class="user-chip" type="button" @click="emit('user')">
+        <span class="avatar">{{ userInitial }}</span>
+        <span class="user-text">
+          <span class="user-name">{{ userName }}</span>
+          <span class="user-role">{{ userRole }}</span>
+        </span>
+      </button>
     </div>
   </header>
 </template>
@@ -203,353 +127,238 @@ const handleUserClick = () => {
 <style scoped>
 .tech-header {
   position: relative;
-  height: 72px;
-  background: var(--tech-bg-surface);
-  border-bottom: var(--tech-border-primary);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--tech-space-lg);
+  height: 72px;
   padding: 0 var(--tech-space-xl);
-  transition: all var(--tech-transition-normal);
+  background: var(--tech-bg-surface);
+  border-bottom: var(--tech-border-primary);
   z-index: 10;
-}
-
-.header-background {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: linear-gradient(90deg,
-    rgba(14, 148, 136, 0.05) 0%,
-    transparent 50%,
-    rgba(14, 148, 136, 0.05) 100%);
-  pointer-events: none;
 }
 
 .header-glow {
   position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
+  inset: auto 0 0;
   height: 1px;
-  background: linear-gradient(90deg,
-    transparent,
-    rgba(100, 255, 218, 0.2),
-    transparent);
+  background: linear-gradient(90deg, transparent, rgba(100, 255, 218, 0.25), transparent);
   pointer-events: none;
 }
 
 .header-left {
   display: flex;
   align-items: center;
-  gap: var(--tech-space-xl);
-  min-width: 0;
-}
-
-.header-title {
+  gap: var(--tech-space-lg);
   min-width: 0;
 }
 
 .title-text {
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--tech-text-primary);
   margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: var(--tech-text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.2;
 }
 
 .title-sub {
+  margin: 3px 0 0;
   font-size: 12px;
   color: var(--tech-text-tertiary);
-  margin-top: var(--tech-space-xs);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: var(--tech-space-sm);
-  font-size: 14px;
-  color: var(--tech-text-secondary);
 }
 
 .header-right {
   display: flex;
   align-items: center;
-  gap: var(--tech-space-lg);
+  gap: var(--tech-space-sm);
   flex-shrink: 0;
 }
 
-.info-item {
+.info-chip {
   display: flex;
   align-items: center;
   gap: var(--tech-space-sm);
-  padding: var(--tech-space-sm) var(--tech-space-md);
+  padding: 6px 12px;
+  border-radius: var(--tech-radius-md);
   background: rgba(255, 255, 255, 0.03);
   border: var(--tech-border-primary);
-  border-radius: var(--tech-radius-md);
-  cursor: pointer;
-  transition: all var(--tech-transition-fast);
-  min-width: 0;
 }
 
-.info-item:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.2);
-  transform: translateY(-1px);
+.chip-icon {
+  font-size: 15px;
+  line-height: 1;
 }
 
-.info-icon {
-  font-size: 18px;
-  flex-shrink: 0;
+.chip-text {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  line-height: 1.25;
 }
 
-.time-dot {
-  width: 8px;
-  height: 8px;
-  background: var(--tech-success);
+.chip-main {
+  font-size: 13px;
+  color: var(--tech-text-primary);
+  white-space: nowrap;
+}
+
+.chip-sub {
+  font-size: 10.5px;
+  color: var(--tech-text-tertiary);
+  white-space: nowrap;
+}
+
+.mono {
+  font-family: var(--tech-font-mono);
+  letter-spacing: 0.5px;
+}
+
+.live-dot {
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
+  background: var(--tech-success);
   box-shadow: 0 0 8px var(--tech-success);
+  animation: live-pulse 2s ease-in-out infinite;
 }
 
-.info-content {
-  min-width: 0;
-}
-
-.info-main {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--tech-text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.2;
-}
-
-.info-sub {
-  font-size: 11px;
-  color: var(--tech-text-tertiary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.2;
-  margin-top: 2px;
-}
-
-.info-arrow {
-  color: var(--tech-text-tertiary);
-  font-size: 16px;
-  margin-left: var(--tech-space-xs);
-}
-
-.action-buttons {
+.actions {
   display: flex;
   align-items: center;
-  gap: var(--tech-space-sm);
-  margin: 0 var(--tech-space-md);
+  gap: 6px;
+  margin: 0 4px;
 }
 
-.action-btn {
-  width: 36px;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.03);
-  border: var(--tech-border-primary);
+.icon-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
   border-radius: var(--tech-radius-md);
+  border: var(--tech-border-primary);
+  background: rgba(255, 255, 255, 0.03);
   color: var(--tech-text-secondary);
-  font-size: 16px;
+  font-size: 14px;
   cursor: pointer;
   transition: all var(--tech-transition-fast);
-  position: relative;
 }
 
-.action-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.2);
+.icon-btn:hover {
   color: var(--tech-text-primary);
-  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(100, 255, 218, 0.28);
 }
 
-.btn-badge {
+.badge {
   position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 18px;
-  height: 18px;
+  top: -5px;
+  right: -5px;
+  min-width: 17px;
+  height: 17px;
   padding: 0 4px;
+  border-radius: 9px;
   background: var(--tech-error);
-  color: white;
+  border: 2px solid var(--tech-bg-surface);
+  color: #fff;
   font-size: 10px;
   font-weight: 600;
-  border-radius: 9px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid var(--tech-bg-surface);
+  line-height: 13px;
 }
 
-.notifications:hover .btn-badge {
-  animation: bounce 0.5s ease;
-}
-
-.user-info {
+.user-chip {
   display: flex;
   align-items: center;
-  gap: var(--tech-space-md);
-  padding: var(--tech-space-sm) var(--tech-space-md);
-  background: rgba(255, 255, 255, 0.03);
-  border: var(--tech-border-primary);
+  gap: var(--tech-space-sm);
+  padding: 5px 12px 5px 6px;
   border-radius: var(--tech-radius-md);
+  border: var(--tech-border-primary);
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  font-family: inherit;
   cursor: pointer;
   transition: all var(--tech-transition-fast);
-  min-width: 0;
 }
 
-.user-info:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.2);
+.user-chip:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(100, 255, 218, 0.28);
 }
 
-.user-avatar {
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--tech-primary);
-  color: white;
-  font-size: 14px;
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--tech-primary), var(--tech-accent));
+  color: #fff;
+  font-size: 12px;
   font-weight: 600;
-  border-radius: var(--tech-radius-round);
-  flex-shrink: 0;
 }
 
-.user-details {
-  min-width: 0;
+.user-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.25;
 }
 
 .user-name {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 12.5px;
   color: var(--tech-text-primary);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.2;
 }
 
 .user-role {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--tech-text-tertiary);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.2;
-  margin-top: 2px;
 }
 
-.user-menu {
-  color: var(--tech-text-tertiary);
-  font-size: 20px;
-  margin-left: var(--tech-space-xs);
-  transform: rotate(90deg);
-}
-
-@keyframes bounce {
-  0%, 100% {
-    transform: scale(1);
+@keyframes live-pulse {
+  0%,
+  100% {
+    opacity: 1;
   }
   50% {
-    transform: scale(1.2);
+    opacity: 0.45;
   }
 }
 
-/* 响应式设计 */
-@media (max-width: 1200px) {
-  .tech-header {
-    padding: 0 var(--tech-space-lg);
-  }
-
-  .location .info-sub,
-  .weather .info-sub,
-  .time .info-sub {
+@media (max-width: 1400px) {
+  .info-chip:nth-child(1) {
     display: none;
   }
 }
 
-@media (max-width: 992px) {
+@media (max-width: 1100px) {
+  .info-chip {
+    display: none;
+  }
+  .user-text {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
   .tech-header {
     height: auto;
-    padding: var(--tech-space-md) var(--tech-space-lg);
     flex-direction: column;
+    align-items: stretch;
     gap: var(--tech-space-md);
-  }
-
-  .header-left {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .header-right {
-    width: 100%;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--tech-space-md);
-  }
-
-  .info-item {
-    flex: 1;
-    min-width: 120px;
-  }
-
-  .action-buttons {
-    order: 3;
-    width: 100%;
-    justify-content: center;
-    margin: var(--tech-space-md) 0 0;
-  }
-
-  .user-info {
-    order: 4;
-    flex: 1;
-    justify-content: center;
-  }
-}
-
-@media (max-width: 576px) {
-  .tech-header {
     padding: var(--tech-space-md);
   }
-
-  .title-text {
-    font-size: 18px;
+  .header-right {
+    justify-content: space-between;
   }
-
-  .info-item {
-    min-width: 100px;
-  }
-
-  .user-name {
-    display: none;
-  }
-
-  .user-details {
-    display: none;
-  }
-
-  .user-menu {
-    display: none;
+  .actions {
+    order: -1;
   }
 }
 </style>

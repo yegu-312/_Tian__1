@@ -16,7 +16,7 @@ export const techRoutes: RouteRecordRaw[] = [
       {
         path: 'dashboard',
         name: 'dashboard',
-        component: () => import('@/views/app/TechOverview.vue'),
+        component: () => import('@/views/app/OverviewView.vue'),
         meta: {
           title: '智慧控制中心',
           sub: '实时监控 · 智能预警 · 精准控制',
@@ -26,7 +26,7 @@ export const techRoutes: RouteRecordRaw[] = [
       {
         path: 'monitor',
         name: 'monitor',
-        component: () => import('@/views/app/TechOverview.vue'), // 临时使用同一个
+        component: () => import('@/views/app/OverviewView.vue'),
         meta: {
           title: '实时监控',
           sub: '多维度水质数据可视化',

@@ -118,7 +118,7 @@ async function submitRegister() {
     notify('注册成功，已自动登录。')
 
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-    const fallback = auth.isAdmin ? '/admin/overview' : '/overview'
+    const fallback = auth.isAdmin ? '/admin/overview' : '/dashboard'
     const allowed = auth.isAdmin
       ? redirect.startsWith('/admin') || redirect === '/screen'
       : !redirect.startsWith('/admin') && redirect !== '/screen'
@@ -164,7 +164,7 @@ async function submitLogin() {
     await auth.login(username, password.value, role.value === 'admin' ? 'admin' : 'user')
 
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-    const fallback = auth.isAdmin ? '/admin/overview' : '/overview'
+    const fallback = auth.isAdmin ? '/admin/overview' : '/dashboard'
     const allowed = auth.isAdmin
       ? redirect.startsWith('/admin') || redirect === '/screen'
       : !redirect.startsWith('/admin') && redirect !== '/screen'

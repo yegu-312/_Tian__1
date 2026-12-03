@@ -54,18 +54,18 @@ export type { ECharts }
 
 /** 统一主题常量，避免每个图表各写一套颜色 */
 export const chartColors = {
-  history: '#0f9f92',
-  prediction: '#4b7bec',
-  floor: '#df5252',
-  on: '#dd9a2e',
-  off: '#2a9f70',
-  temperature: '#d9772e',
-  ph: '#6d63e0',
-  ammonia: '#2f7fe0',
-  grid: '#e6eff0',
-  axis: '#8ba4aa',
-  ink: '#0d2b31',
-  muted: '#6d868d',
+  history: '#2fd8c2',
+  prediction: '#6b9bff',
+  floor: '#ff6b6b',
+  on: '#f5b544',
+  off: '#2fd39b',
+  temperature: '#ff9f5a',
+  ph: '#a78bfa',
+  ammonia: '#4aa8ff',
+  grid: 'rgba(255, 255, 255, 0.08)',
+  axis: '#6f8f99',
+  ink: '#e6f5f6',
+  muted: '#6f8f99',
 }
 
 export const baseGrid = { left: 46, right: 18, top: 28, bottom: 34 }

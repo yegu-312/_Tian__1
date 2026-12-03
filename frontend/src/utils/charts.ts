@@ -114,8 +114,8 @@ export function buildDoOption(data: Realtime, opts: { showPrediction?: boolean }
             x2: 0,
             y2: 1,
             colorStops: [
-              { offset: 0, color: 'rgba(15,159,146,0.20)' },
-              { offset: 1, color: 'rgba(15,159,146,0.02)' },
+              { offset: 0, color: 'rgba(47,216,194,0.22)' },
+              { offset: 1, color: 'rgba(47,216,194,0.02)' },
             ],
           },
         },
@@ -149,7 +149,7 @@ export function buildDoOption(data: Realtime, opts: { showPrediction?: boolean }
         },
         markArea: {
           silent: true,
-          itemStyle: { color: 'rgba(15,159,146,0.07)' },
+          itemStyle: { color: 'rgba(47,216,194,0.08)' },
           data: bands,
         },
       },
@@ -200,7 +200,7 @@ export function buildHistoryOption(series: HistorySeries): EChartsOption {
         smooth: 0.2,
         lineStyle: { width: 1.8, color: chartColors.history },
         itemStyle: { color: chartColors.history },
-        areaStyle: { color: 'rgba(15,159,146,0.12)' },
+        areaStyle: { color: 'rgba(47,216,194,0.14)' },
         data: points.map((p) => [dayjs(p.time).valueOf(), p.doValue]),
         markLine: {
           silent: true,
@@ -226,7 +226,7 @@ export function buildHistoryOption(series: HistorySeries): EChartsOption {
         },
         markArea: {
           silent: true,
-          itemStyle: { color: 'rgba(15,159,146,0.07)' },
+          itemStyle: { color: 'rgba(47,216,194,0.08)' },
           data: bands,
         },
       },

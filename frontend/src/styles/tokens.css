@@ -1,65 +1,76 @@
 /* ==========================================================================
    设计令牌：颜色、圆角、阴影、字体
-   与旧版 app.css 保持同一套水质青绿色系，避免重构后视觉断层
+   深色科技主题 —— 全站唯一色板来源，所有页面与组件只允许引用这里的变量。
    ========================================================================== */
 :root {
-  --bg: #eef5f6;
-  --bg-deep: #e5f0f1;
-  --surface: #ffffff;
-  --surface-2: #f6fafb;
-  --surface-3: #edf5f6;
-  --border: #dce9eb;
-  --border-strong: #c9dde0;
+  /* ---- 背景层次 ---- */
+  --bg: #0b1a22;
+  --bg-deep: #07131a;
+  --surface: #102530;
+  --surface-2: #142e3a;
+  --surface-3: #193743;
+  --border: #1d3f4d;
+  --border-strong: #2a5466;
 
-  --ink: #0d2b31;
-  --ink-2: #35525a;
-  --muted: #6d868d;
+  /* ---- 文字 ---- */
+  --ink: #e6f5f6;
+  --ink-2: #a9c9d0;
+  --muted: #6f8f99;
 
-  --primary: #0e9488;
-  --primary-strong: #08766c;
-  --primary-soft: #ddf4f0;
-  --accent: #25b9a7;
-  --on-primary: #ffffff;
+  /* ---- 品牌主色 ---- */
+  --primary: #1fc8b4;
+  --primary-strong: #16a897;
+  --primary-soft: rgba(31, 200, 180, 0.14);
+  --accent: #35e0c9;
+  --on-primary: #04211d;
 
-  --info: #2f7fe0;
-  --info-soft: #e5effd;
-  --success: #178d5a;
-  --success-soft: #e2f5ea;
-  --warning: #c97b0c;
-  --warning-soft: #fdf0d9;
-  --danger: #d33b3b;
-  --danger-soft: #fde8e8;
-  --violet: #6d63e0;
-  --violet-soft: #ecebfd;
+  /* ---- 语义色 ---- */
+  --info: #4aa8ff;
+  --info-soft: rgba(74, 168, 255, 0.14);
+  --success: #2fd39b;
+  --success-soft: rgba(47, 211, 155, 0.14);
+  --warning: #f5b544;
+  --warning-soft: rgba(245, 181, 68, 0.14);
+  --danger: #ff6b6b;
+  --danger-soft: rgba(255, 107, 107, 0.14);
+  --violet: #a78bfa;
+  --violet-soft: rgba(167, 139, 250, 0.14);
 
-  --topbar: rgba(238, 245, 246, 0.86);
-  --shadow-sm: 0 1px 2px rgba(13, 43, 49, 0.04), 0 8px 22px -14px rgba(13, 43, 49, 0.18);
-  --shadow-md: 0 24px 48px -24px rgba(13, 43, 49, 0.28);
+  /* ---- 结构与阴影 ---- */
+  --topbar: rgba(11, 26, 34, 0.88);
+  --shadow-sm: 0 1px 0 rgba(255, 255, 255, 0.03), 0 10px 24px -16px rgba(0, 0, 0, 0.8);
+  --shadow-md: 0 28px 56px -28px rgba(0, 0, 0, 0.85);
 
-  --radius-lg: 20px;
-  --radius-md: 14px;
-  --radius-sm: 10px;
+  --radius: 14px;
+  --radius-lg: 16px;
+  --radius-md: 12px;
+  --radius-sm: 9px;
   --sidebar-w: 248px;
 
-  --chart-grid: #e6eff0;
-  --chart-axis: #8ba4aa;
-  --chart-history: #0f9f92;
-  --chart-prediction: #4b7bec;
-  --chart-floor: #df5252;
-  --chart-on: #dd9a2e;
-  --chart-off: #2a9f70;
-  --chart-temperature: #d9772e;
-  --chart-now: #103a41;
-  --aerator-band: rgba(15, 159, 146, 0.07);
-  --price-peak: #df5252;
-  --price-flat: #dd9a2e;
-  --price-valley: #2a9f70;
+  /* 兼容历史引用 */
+  --brand: var(--primary);
 
+  /* ---- 图表 ---- */
+  --chart-grid: rgba(255, 255, 255, 0.07);
+  --chart-axis: #6f8f99;
+  --chart-history: #2fd8c2;
+  --chart-prediction: #6b9bff;
+  --chart-floor: #ff6b6b;
+  --chart-on: #f5b544;
+  --chart-off: #2fd39b;
+  --chart-temperature: #ff9f5a;
+  --chart-now: #e6f5f6;
+  --aerator-band: rgba(47, 216, 194, 0.09);
+  --price-peak: #ff6b6b;
+  --price-flat: #f5b544;
+  --price-valley: #2fd39b;
+
+  /* ---- 字体 ---- */
   --font-sans: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system,
     'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', ui-monospace, monospace;
 
-  color-scheme: light;
+  color-scheme: dark;
 }
 
 [data-tone='primary'] {

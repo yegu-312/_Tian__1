@@ -6,6 +6,8 @@ export interface MenuItem {
   needsPond?: boolean
   disabled?: boolean
   badge?: number
+  /** 扁平化后用于侧栏分组标题 */
+  group?: string
 }
 
 export interface MenuGroup {
