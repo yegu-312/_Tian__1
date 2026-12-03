@@ -140,11 +140,14 @@ ul {
 }
 
 /* ------------------------------------------------------------------ 卡片 */
+/* 卡片统一为轻玻璃，和山水背景拉开层次但不遮挡 */
 .card {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.84);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(14px) saturate(125%);
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
   overflow: hidden;
 }
 

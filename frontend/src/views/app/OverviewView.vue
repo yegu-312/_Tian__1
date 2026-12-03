@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { useRealtimeStore } from '@/stores/realtime'
 import { usePondStore } from '@/stores/pond'
 import { useUiStore } from '@/stores/ui'
+import { useAuthStore } from '@/stores/auth'
 import { aeratorApi, alertApi, clockApi, electricityApi } from '@/api/farm'
 import type { Alert, ElectricityCost } from '@/api/types'
 import { clockTime, doLevel, num } from '@/utils/format'
@@ -19,6 +20,7 @@ const router = useRouter()
 const realtime = useRealtimeStore()
 const pondStore = usePondStore()
 const ui = useUiStore()
+const auth = useAuthStore()
 
 const { data: live } = storeToRefs(realtime)
 const { activePond, hasActivePonds } = storeToRefs(pondStore)
@@ -39,6 +41,8 @@ interface MetricItem {
   status: Status
   hint: string
 }
+
+const personName = computed(() => auth.displayName.split('·').pop() || auth.displayName)
 
 const doStatus = computed<Status>(() => {
   const level = doLevel(live.value?.currentDo, live.value?.thresholds.safetyFloor ?? 3)
@@ -74,7 +78,7 @@ const metrics = computed<MetricItem[]>(() => {
       icon: 'flask',
       value: num(data.ph),
       unit: '',
-      status: data.phStatus.statusCode === 'normal' ? 'good' : 'warning',
+      status: ['good', 'optimal'].includes(data.phStatus.statusCode) ? 'good' : 'warning',
       hint: data.phStatus.statusDesc,
     },
     {
@@ -127,10 +131,8 @@ onMounted(loadSide)
 <template>
   <div class="overview">
     <section class="welcome">
-      <h1>鱼塘运行总览</h1>
-      <p>
-        {{ activePond?.pondName ?? '未选择鱼塘' }} · 溶氧、水温与增氧机的实时状态
-      </p>
+      <h1>您好，{{ personName }}</h1>
+      <p>欢迎使用 AquaGuard 智慧鱼塘管理平台</p>
     </section>
 
     <div v-if="!hasActivePonds" class="glass-card placeholder">
@@ -175,7 +177,9 @@ onMounted(loadSide)
         <DailySummary :cost="cost" @more="router.push('/electricity')" />
       </section>
 
-      <IntrusionMonitor :pond-id="pondStore.activeId ?? undefined" />
+      <section class="vision-panel glass-card">
+        <IntrusionMonitor :pond-id="pondStore.activeId ?? undefined" />
+      </section>
     </template>
   </div>
 </template>
@@ -219,6 +223,17 @@ onMounted(loadSide)
   grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
   gap: 22px;
   align-items: stretch;
+}
+
+.vision-panel {
+  padding: 8px 10px;
+}
+
+.vision-panel :deep(.card) {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  overflow: visible;
 }
 
 .row-cards {

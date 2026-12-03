@@ -8,13 +8,9 @@ interface Props {
   pending: number
 }
 
-const props = defineProps<Props>()
+defineProps<Props>()
 
 const emit = defineEmits<{ more: [] }>()
-
-function levelTone(level: string) {
-  return alertTone(level)
-}
 </script>
 
 <template>
@@ -29,7 +25,7 @@ function levelTone(level: string) {
 
     <ul v-if="alerts.length" class="list">
       <li v-for="alert in alerts" :key="alert.id">
-        <span class="pill" :data-tone="levelTone(alert.level)">{{ alert.levelDesc }}</span>
+        <span class="pill" :data-tone="alertTone(alert.level)">{{ alert.levelDesc }}</span>
         <div class="body">
           <div class="message">{{ alert.message }}</div>
           <div class="meta">{{ alert.pondName }} · {{ dateTime(alert.pondTime) }}</div>
@@ -105,6 +101,7 @@ function levelTone(level: string) {
   flex-direction: column;
   gap: 10px;
   flex: 1;
+  justify-content: flex-start;
 }
 
 .list li {

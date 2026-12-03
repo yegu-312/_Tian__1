@@ -44,16 +44,16 @@ const menuItems = computed<MenuItem[]>(() =>
 
 const roleLabel = computed(() => (auth.isAdmin ? '平台管理员' : '养殖户'))
 
+/** 后端 displayName 形如「养殖户·张建国」，头像与问候只取姓名部分 */
+const personName = computed(() => auth.displayName.split('·').pop() || auth.displayName)
+
 const weatherInfo = computed(() => {
   if (!weather.value) return null
   return { temp: weather.value.temperature, text: weather.value.text, icon: weather.value.icon }
 })
 
-const location = computed(() => {
-  const pond = activePond.value
-  if (!pond) return '未选择鱼塘'
-  return [pond.addressRegion, pond.pondName].filter(Boolean).join(' · ')
-})
+const pageTitle = computed(() => (route.meta.title as string) ?? '')
+const pageSubtitle = computed(() => (route.meta.sub as string) ?? '')
 
 function switchPond(event: Event) {
   const id = Number((event.target as HTMLSelectElement).value)
@@ -125,11 +125,12 @@ watch(
 
     <div class="main" :class="{ 'is-collapsed': collapsed }">
       <ReferenceHeader
-        :location="location"
+        :location="isAdminArea ? '全平台视图' : ''"
         :weather="isFarmArea ? weatherInfo : null"
         :pending-alerts="ui.pendingAlerts"
-        :user-name="auth.displayName"
+        :user-name="personName"
         :user-role="roleLabel"
+        :show-status="isFarmArea"
         @refresh="realtime.refresh(activeId)"
         @alerts="router.push(isAdminArea ? '/admin/alerts' : '/alerts')"
         @user="profileOpen = true"
@@ -144,6 +145,11 @@ watch(
           </label>
         </template>
       </ReferenceHeader>
+
+      <div v-if="route.path !== '/overview'" class="page-head">
+        <h1>{{ pageTitle }}</h1>
+        <p v-if="pageSubtitle">{{ pageSubtitle }}</p>
+      </div>
 
       <main class="content">
         <NoPondState v-if="needsPond && !hasActivePonds" />
@@ -196,24 +202,22 @@ watch(
   padding: 0 24px;
 }
 
-.pond-picker {
-  display: inline-flex;
-  align-items: center;
+.page-head {
+  padding: 14px 4px 8px;
 }
 
-.pond-picker select {
-  height: 40px;
-  max-width: 180px;
-  padding: 0 12px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--glass-border);
-  background: var(--glass);
+.page-head h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
   color: var(--ink);
-  font-family: inherit;
+}
+
+.page-head p {
+  margin: 4px 0 0;
   font-size: 14px;
-  font-weight: 600;
-  outline: none;
-  cursor: pointer;
+  color: var(--ink-2);
 }
 
 .content {
@@ -228,8 +232,12 @@ watch(
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px 4px 20px;
-  border-top: 1px solid var(--glass-border);
+  margin-top: 8px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--glass-border);
+  background: var(--glass);
+  backdrop-filter: blur(14px) saturate(125%);
   font-size: 13px;
   color: var(--ink-2);
 }

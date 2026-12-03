@@ -12,6 +12,7 @@ interface Props {
   pendingAlerts?: number
   userName?: string
   userRole?: string
+  showStatus?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -19,6 +20,7 @@ const props = withDefaults(defineProps<Props>(), {
   pendingAlerts: 0,
   userName: '',
   userRole: '',
+  showStatus: true,
 })
 
 const emit = defineEmits<{
@@ -64,17 +66,19 @@ const userInitial = computed(() => {
 
 <template>
   <header class="reference-header">
-    <!-- 左侧：位置与状态 -->
+    <!-- 左侧：塘口 / 位置与状态 -->
     <div class="header-left">
-      <slot name="leading" />
-
-      <div class="location-chip">
+      <div v-if="$slots.leading" class="leading">
         <AssetIcon name="pin" :size="16" class="chip-icon" />
-        <span class="chip-text">{{ location }}</span>
-        <AssetIcon name="chevron-down" class="chip-chevron" :size="14" />
+        <slot name="leading" />
       </div>
 
-      <div class="status-chip">
+      <div v-else-if="location" class="location-chip">
+        <AssetIcon name="pin" :size="16" class="chip-icon" />
+        <span class="chip-text">{{ location }}</span>
+      </div>
+
+      <div v-if="showStatus" class="status-chip">
         <span class="dot live" />
         <span class="chip-text">实时</span>
       </div>
@@ -132,11 +136,7 @@ const userInitial = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 16px 0 20px;
-  margin-bottom: 8px;
-  background: var(--glass);
-  backdrop-filter: blur(14px) saturate(125%);
-  border-bottom: 1px solid var(--border);
+  padding: 18px 0 6px;
 }
 
 .header-left,
@@ -148,6 +148,39 @@ const userInitial = computed(() => {
 }
 
 /* 位置芯片 */
+.leading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  color: var(--ink);
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.leading:hover {
+  background: var(--glass-strong);
+  border-color: var(--primary);
+}
+
+.leading :deep(select) {
+  height: 40px;
+  max-width: 190px;
+  padding: 0 22px 0 0;
+  border: none;
+  background: transparent;
+  appearance: none;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+
 .location-chip {
   display: flex;
   align-items: center;
@@ -181,23 +214,19 @@ const userInitial = computed(() => {
   max-width: 180px;
 }
 
-.chip-chevron {
-  color: var(--muted);
-  margin-left: 2px;
-}
-
 /* 状态芯片 */
 .status-chip {
   display: flex;
   align-items: center;
   gap: 8px;
   height: 40px;
-  padding: 0 12px;
+  padding: 0 14px;
   border-radius: var(--radius-md);
-  background: rgba(23, 167, 122, 0.12);
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-border);
   color: var(--success);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .dot.live {
@@ -289,11 +318,8 @@ const userInitial = computed(() => {
 
 .control-btn:hover {
   background: var(--glass-strong);
-  transform: rotate(45deg);
-}
-
-.control-btn:hover {
   color: var(--primary);
+  transform: rotate(45deg);
 }
 
 /* 告警按钮 */

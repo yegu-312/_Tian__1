@@ -14,6 +14,13 @@ const emit = defineEmits<{ more: [] }>()
 
 const today = computed(() => props.cost?.today ?? null)
 
+const aeratorText = computed(() => {
+  const value = props.cost
+  if (!value) return '—'
+  if (!value.aeratorOn) return '已停机'
+  return value.gear ? `运行中 · ${value.gear} 档` : '运行中'
+})
+
 const cards = computed(() => {
   const value = today.value
   return [
@@ -79,7 +86,7 @@ const cards = computed(() => {
       </div>
       <div class="kv">
         <span>增氧机</span>
-        <b>{{ cost ? (cost.aeratorOn ? `运行中 · ${cost.gear ?? 1} 档` : '已停机') : '—' }}</b>
+        <b>{{ aeratorText }}</b>
       </div>
     </div>
   </div>
@@ -178,7 +185,6 @@ const cards = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: auto;
   padding-top: 14px;
   border-top: 1px solid var(--glass-border);
 }
