@@ -355,17 +355,28 @@ public class PondManager {
             }
             // 时间从旧到新排列
             java.util.Collections.reverse(rows);
+            /*
+             * 历史库里可能残留上次高倍速仿真产生的未来采样点。
+             * 如果直接把未来时间算成 minuteOffset，实时图和预测会相差数天。
+             * 这里只对整段历史做平移，让最后一个采样点落在引擎启动时刻，
+             * 保留曲线形状，同时确保所有点都落在当前时间之前。
+             */
+            LocalDateTime lastSampleTime = rows.get(rows.size() - 1).getPondTime();
+            long shiftMinutes = lastSampleTime.isAfter(startTime)
+                    ? java.time.Duration.between(lastSampleTime, startTime).toMinutes()
+                    : 0;
             List<DoPoint> points = new java.util.ArrayList<>(rows.size());
             for (DoSample row : rows) {
+                LocalDateTime pointTime = row.getPondTime().plusMinutes(shiftMinutes);
                 long minuteOffset = java.time.Duration
-                        .between(startTime, row.getPondTime()).toMinutes();
+                        .between(startTime, pointTime).toMinutes();
                 points.add(new DoPoint(minuteOffset,
                         row.getDoValue() == null ? 0 : row.getDoValue().doubleValue(),
                         row.getTemperature() == null ? 0 : row.getTemperature().doubleValue(),
                         Boolean.TRUE.equals(row.getAeratorOn()),
                         row.getPhValue() == null ? Physics.DEFAULT_PH : row.getPhValue().doubleValue(),
                         row.getAmmonia() == null ? Physics.DEFAULT_AMMONIA : row.getAmmonia().doubleValue(),
-                        row.getPondTime()));
+                        pointTime));
             }
             engine.preloadHistory(points);
             log.info("鱼塘 #{} 回填历史 {} 条（{} ~ {}）", pondId, points.size(),

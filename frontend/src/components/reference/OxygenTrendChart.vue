@@ -11,7 +11,7 @@ interface Props {
 
 const props = defineProps<Props>()
 
-const showPrediction = ref(true)
+const showPrediction = ref(false)
 
 const chartOption = computed(() =>
   buildDoOption(props.liveData, { showPrediction: showPrediction.value }),
@@ -54,7 +54,7 @@ const safeRange = computed(() => {
 
     <div class="body">
       <EChart :option="chartOption" height="200px" />
-      <p v-if="liveData.predictionNote" class="note">{{ liveData.predictionNote }}</p>
+      <p v-if="showPrediction && liveData.predictionNote" class="note">{{ liveData.predictionNote }}</p>
     </div>
   </div>
 </template>

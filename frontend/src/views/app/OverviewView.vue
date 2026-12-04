@@ -6,7 +6,7 @@ import { useRealtimeStore } from '@/stores/realtime'
 import { usePondStore } from '@/stores/pond'
 import { useAuthStore } from '@/stores/auth'
 import { alertApi, electricityApi } from '@/api/farm'
-import type { Alert, ElectricityCost } from '@/api/types'
+import type { Alert, ElectricityCost, Realtime } from '@/api/types'
 import { clockTime, doLevel, num } from '@/utils/format'
 import IntrusionMonitor from '@/components/vision/IntrusionMonitor.vue'
 import VideoPreviewCard from '@/components/reference/VideoPreviewCard.vue'
@@ -15,6 +15,7 @@ import OxygenTrendChart from '@/components/reference/OxygenTrendChart.vue'
 import AeratorControl from '@/components/reference/AeratorControl.vue'
 import RecentAlerts from '@/components/reference/RecentAlerts.vue'
 import DailySummary from '@/components/reference/DailySummary.vue'
+import { useHourlyHistory } from '@/composables/useHourlyHistory'
 
 const router = useRouter()
 const realtime = useRealtimeStore()
@@ -22,10 +23,11 @@ const pondStore = usePondStore()
 const auth = useAuthStore()
 
 const { data: live } = storeToRefs(realtime)
-const { activePond, hasActivePonds } = storeToRefs(pondStore)
+const { activeId, activePond, hasActivePonds } = storeToRefs(pondStore)
 const alerts = ref<Alert[]>([])
 const cost = ref<ElectricityCost | null>(null)
 const videoOpen = ref(false)
+const { points: hourlyPoints } = useHourlyHistory(activeId)
 
 type Status = 'good' | 'warning' | 'danger'
 
@@ -90,6 +92,30 @@ const metrics = computed<MetricItem[]>(() => {
   ]
 })
 
+const chartData = computed<Realtime | null>(() => {
+  const data = live.value
+  if (!data) return null
+  const hourly = hourlyPoints.value
+  if (!hourly.length) return data
+
+  const last = hourly[hourly.length - 1]
+  return {
+    ...data,
+    pondTime: last.time,
+    elapsedMinutes: 0,
+    history: hourly.map((point, index) => ({
+      minuteOffset: index,
+      doValue: point.doValue,
+      temperature: point.temperature,
+      aeratorOn: point.aeratorOn,
+      ph: point.ph,
+      ammonia: point.ammonia,
+      pondTime: point.time,
+    })),
+    prediction: [],
+  }
+})
+
 async function loadSide() {
   const [alertPage, costData] = await Promise.all([
     alertApi.list({ size: 3 }),
@@ -132,7 +158,7 @@ onMounted(loadSide)
       </section>
 
       <section class="row-chart">
-        <OxygenTrendChart :live-data="live" />
+        <OxygenTrendChart v-if="chartData" :live-data="chartData" />
         <AeratorControl
           :live="live"
           :pond-name="activePond?.pondName"

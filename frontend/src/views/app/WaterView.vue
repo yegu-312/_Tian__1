@@ -6,20 +6,21 @@ import { usePondStore } from '@/stores/pond'
 import { useUiStore } from '@/stores/ui'
 import { waterApi } from '@/api/farm'
 import type { WaterActionVO } from '@/api/types'
-import { buildTrendOption, toHistoryPoints } from '@/utils/charts'
+import { buildTrendOption } from '@/utils/charts'
 import { chartColors } from '@/plugins/echarts'
 import { clockTime, doLevel, doTone, num } from '@/utils/format'
 import EChart from '@/components/base/EChart.vue'
 import AppIcon from '@/components/base/AppIcon.vue'
 import NoPondState from '@/components/base/NoPondState.vue'
+import { useHourlyHistory } from '@/composables/useHourlyHistory'
 
 const realtime = useRealtimeStore()
 const pondStore = usePondStore()
 const { data: live } = storeToRefs(realtime)
-const { hasActivePonds } = storeToRefs(pondStore)
+const { activeId, hasActivePonds } = storeToRefs(pondStore)
 const ui = useUiStore()
 
-const points = computed(() => (live.value ? toHistoryPoints(live.value) : []))
+const { points } = useHourlyHistory(activeId)
 
 /* ---------------- 水质处置：pH / 氨氮 → 换水 ---------------- */
 const confirming = ref(false)
@@ -278,7 +279,7 @@ function option(metric: (typeof metrics.value)[number]) {
       </div>
     </section>
 
-    <div class="grid grid-2">
+    <div class="grid grid-2 water-metrics">
       <section v-for="metric in metrics" :key="metric.key" class="card">
         <div class="card-head">
           <div class="card-title">{{ metric.name }}</div>
@@ -297,3 +298,9 @@ function option(metric: (typeof metrics.value)[number]) {
 
   </div>
 </template>
+
+<style scoped>
+.water-metrics {
+  margin-top: 16px;
+}
+</style>

@@ -28,7 +28,13 @@ function timeAxis() {
   return {
     type: 'time' as const,
     ...axisCommon,
-    axisLabel: { ...axisCommon.axisLabel, formatter: '{HH}:{mm}' },
+    minInterval: 60 * 60 * 1000,
+    axisLabel: {
+      ...axisCommon.axisLabel,
+      formatter: '{HH}:{mm}',
+      interval: 60 * 60 * 1000,
+      hideOverlap: true,
+    },
   }
 }
 
@@ -91,6 +97,22 @@ export function buildDoOption(data: Realtime, opts: { showPrediction?: boolean }
 
   const showPrediction = opts.showPrediction !== false
   const bands = aeratorBands(history, pondTime, elapsedMinutes)
+
+  // 实时接口偶尔会给出与历史不同基准的预测时间；统一把预测接到历史最后一点之后，
+  // 避免两条线时间跨度相差数天，导致历史曲线被压成不可见。
+  const lastHistory = history[history.length - 1]
+  const lastHistoryTime = lastHistory
+    ? lastHistory.pondTime
+      ? dayjs(lastHistory.pondTime).valueOf()
+      : offsetToTime(pondTime, elapsedMinutes, lastHistory.minuteOffset)
+    : null
+  const predictionStep = prediction.length > 1
+    ? Math.max(1, prediction[1].minuteOffset - prediction[0].minuteOffset)
+    : 1
+  const predictionData = prediction.map((point, index) => {
+    if (!lastHistoryTime || !Number.isFinite(lastHistoryTime)) return toXY(point)
+    return [lastHistoryTime + (index + 1) * predictionStep * 60_000, point.doValue]
+  })
 
   return {
     animationDuration: 240,
@@ -162,7 +184,7 @@ export function buildDoOption(data: Realtime, opts: { showPrediction?: boolean }
               smooth: 0.25,
               lineStyle: { width: 1.6, type: 'dashed' as const, color: chartColors.prediction },
               itemStyle: { color: chartColors.prediction },
-              data: prediction.map(toXY),
+              data: predictionData,
             },
           ]
         : []),
