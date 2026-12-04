@@ -1,6 +1,7 @@
 package com.example.fished.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -24,4 +25,8 @@ public class RegisterDTO {
     @NotBlank(message = "请再次输入密码")
     @Size(max = 64, message = "密码最多 64 个字符")
     private String confirmPassword;
+
+    /** farmer / admin；为空时按养殖户处理 */
+    @Pattern(regexp = "farmer|admin", message = "账号角色不合法")
+    private String role;
 }

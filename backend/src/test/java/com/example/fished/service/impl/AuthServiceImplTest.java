@@ -43,7 +43,7 @@ class AuthServiceImplTest {
             return 1;
         });
 
-        LoginVO vo = authService.register("new_user", "  新用户  ", "secret1", "secret1");
+        LoginVO vo = authService.register("new_user", "  新用户  ", "secret1", "secret1", "farmer");
 
         assertEquals(9L, vo.getId());
         assertEquals("new_user", vo.getUsername());
@@ -61,12 +61,26 @@ class AuthServiceImplTest {
     }
 
     @Test
+    @DisplayName("注册管理账号：保存 admin 角色")
+    void registerCreatesAdminAccount() {
+        when(sysUserMapper.selectCount(any())).thenReturn(0L);
+        when(sysUserMapper.insert(any(SysUser.class))).thenReturn(1);
+
+        LoginVO vo = authService.register("new_admin", "", "secret1", "secret1", "admin");
+
+        assertEquals("admin", vo.getRole());
+        ArgumentCaptor<SysUser> captor = ArgumentCaptor.forClass(SysUser.class);
+        verify(sysUserMapper).insert(captor.capture());
+        assertEquals("admin", captor.getValue().getRole());
+    }
+
+    @Test
     @DisplayName("显示名称为空时使用用户名")
     void registerFallsBackToUsernameAsDisplayName() {
         when(sysUserMapper.selectCount(any())).thenReturn(0L);
         when(sysUserMapper.insert(any(SysUser.class))).thenReturn(1);
 
-        LoginVO vo = authService.register("pond_keeper", "   ", "secret1", "secret1");
+        LoginVO vo = authService.register("pond_keeper", "   ", "secret1", "secret1", "farmer");
 
         assertEquals("pond_keeper", vo.getDisplayName());
     }
@@ -75,7 +89,7 @@ class AuthServiceImplTest {
     @DisplayName("用户名格式不合法时拒绝注册")
     void registerRejectsInvalidUsername() {
         BusinessException e = assertThrows(BusinessException.class,
-                () -> authService.register("1", "", "secret1", "secret1"));
+                () -> authService.register("1", "", "secret1", "secret1", "farmer"));
         assertTrue(e.getMessage().contains("3-32"));
         verify(sysUserMapper, never()).insert(any(SysUser.class));
     }
@@ -84,7 +98,7 @@ class AuthServiceImplTest {
     @DisplayName("两次密码不一致时拒绝注册")
     void registerRejectsPasswordMismatch() {
         BusinessException e = assertThrows(BusinessException.class,
-                () -> authService.register("new_user", "", "secret1", "secret2"));
+                () -> authService.register("new_user", "", "secret1", "secret2", "farmer"));
         assertTrue(e.getMessage().contains("不一致"));
         verify(sysUserMapper, never()).insert(any(SysUser.class));
     }
@@ -95,7 +109,7 @@ class AuthServiceImplTest {
         when(sysUserMapper.selectCount(any())).thenReturn(1L);
 
         BusinessException e = assertThrows(BusinessException.class,
-                () -> authService.register("admin", "", "secret1", "secret1"));
+                () -> authService.register("admin", "", "secret1", "secret1", "farmer"));
         assertTrue(e.getMessage().contains("已被注册"));
         verify(sysUserMapper, never()).insert(any(SysUser.class));
     }
@@ -107,7 +121,7 @@ class AuthServiceImplTest {
         when(sysUserMapper.insert(any(SysUser.class))).thenThrow(new DuplicateKeyException("duplicate"));
 
         BusinessException e = assertThrows(BusinessException.class,
-                () -> authService.register("new_user", "", "secret1", "secret1"));
+                () -> authService.register("new_user", "", "secret1", "secret1", "farmer"));
         assertTrue(e.getMessage().contains("已被注册"));
     }
 
@@ -117,7 +131,7 @@ class AuthServiceImplTest {
         ReflectionTestUtils.setField(authService, "registrationEnabled", false);
 
         BusinessException e = assertThrows(BusinessException.class,
-                () -> authService.register("new_user", "", "secret1", "secret1"));
+                () -> authService.register("new_user", "", "secret1", "secret1", "farmer"));
         assertTrue(e.getMessage().contains("未开放注册"));
         verify(sysUserMapper, never()).insert(any(SysUser.class));
     }

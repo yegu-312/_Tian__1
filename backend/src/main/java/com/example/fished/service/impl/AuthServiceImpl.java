@@ -136,7 +136,8 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    public LoginVO register(String username, String displayName, String password, String confirmPassword) {
+    public LoginVO register(String username, String displayName, String password,
+                            String confirmPassword, String role) {
         // 以管理端「系统设置」里的开关为准，配置项作为兜底
         if (!registrationEnabled || !platformService.getBool("registration.enabled", true)) {
             throw new BusinessException(ResultCodeEnum.FAIL.getCode(), "当前未开放注册，请联系管理员");
@@ -168,13 +169,18 @@ public class AuthServiceImpl implements AuthService {
             display = name;
         }
 
+        String accountRole = StringUtils.hasText(role) ? role.trim().toLowerCase() : "farmer";
+        if (!"farmer".equals(accountRole) && !"admin".equals(accountRole)) {
+            throw new BusinessException(ResultCodeEnum.FAIL.getCode(), "账号角色不合法");
+        }
+
         String salt = PasswordHasher.newSalt();
         SysUser user = new SysUser();
         user.setUsername(name);
         user.setSalt(salt);
         user.setPasswordHash(PasswordHasher.hash(password, salt));
         user.setDisplayName(display);
-        user.setRole("farmer");
+        user.setRole(accountRole);
         user.setEnabled(1);
 
         try {

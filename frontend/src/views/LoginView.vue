@@ -10,9 +10,6 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
-type Role = 'farmer' | 'admin'
-
-const role = ref<Role>('farmer')
 const account = ref('')
 const password = ref('')
 const showPassword = ref(false)
@@ -28,7 +25,13 @@ const registerOpen = ref(false)
 const registerBusy = ref(false)
 const registerMessage = ref('')
 const registerPasswordVisible = ref(false)
-const registerForm = reactive({ username: '', displayName: '', password: '', confirmPassword: '' })
+const registerForm = reactive({
+  username: '',
+  displayName: '',
+  password: '',
+  confirmPassword: '',
+  role: 'farmer' as 'farmer' | 'admin',
+})
 const registerErrors = reactive({ username: false, password: false, confirmPassword: false })
 
 function clearErrors() {
@@ -50,17 +53,6 @@ function notify(message: string) {
   }, 2400)
 }
 
-function selectRole(next: Role) {
-  if (role.value === next) return
-  role.value = next
-  // 两端入口完全独立：切过去时账号和密码一起清空，
-  // 否则得先手动删掉上一边输入的内容才能重新填，两端混用还容易登错。
-  account.value = ''
-  password.value = ''
-  showPassword.value = false
-  clearErrors()
-}
-
 function clearRegisterErrors() {
   registerErrors.username = false
   registerErrors.password = false
@@ -68,12 +60,13 @@ function clearRegisterErrors() {
   registerMessage.value = ''
 }
 
-function openRegister() {
+function openRegister(accountRole: 'farmer' | 'admin' = 'farmer') {
   clearRegisterErrors()
   registerForm.username = ''
   registerForm.displayName = ''
   registerForm.password = ''
   registerForm.confirmPassword = ''
+  registerForm.role = accountRole
   registerPasswordVisible.value = false
   registerOpen.value = true
 }
@@ -112,6 +105,7 @@ async function submitRegister() {
       displayName: registerForm.displayName.trim(),
       password: registerForm.password,
       confirmPassword: registerForm.confirmPassword,
+      role: registerForm.role,
     })
 
     registerOpen.value = false
@@ -161,7 +155,7 @@ async function submitLogin() {
   persistRemember(username)
   busy.value = true
   try {
-    await auth.login(username, password.value, role.value === 'admin' ? 'admin' : 'user')
+    await auth.login(username, password.value)
 
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
     const fallback = auth.isAdmin ? '/screen' : '/overview'
@@ -299,35 +293,6 @@ onBeforeUnmount(() => {
           <p>登录智慧鱼塘管理平台</p>
         </div>
 
-        <div class="role-switch" role="tablist" aria-label="登录身份">
-          <button
-            type="button"
-            class="role-option"
-            :class="{ 'is-active': role === 'farmer' }"
-            role="tab"
-            :aria-selected="role === 'farmer'"
-            @click="selectRole('farmer')"
-          >
-            <svg viewBox="0 0 24 24">
-              <path d="M3 12s3.2-5 9-5 9 5 9 5-3.2 5-9 5-9-5-9-5Z" />
-              <path d="m8 10 3 2-3 2M14 10h.01" />
-            </svg>养殖端
-          </button>
-          <button
-            type="button"
-            class="role-option"
-            :class="{ 'is-active': role === 'admin' }"
-            role="tab"
-            :aria-selected="role === 'admin'"
-            @click="selectRole('admin')"
-          >
-            <svg viewBox="0 0 24 24">
-              <path d="M12 2.8 14 4l2.2-.2 1 2 2 1 .1 2.2 1.3 1.9-1 2 0 2.2-2 1-1 2-2.2-.1-1.9 1.2-2-1.1-2.2.1-1-2-2-1-.1-2.2-1.3-1.9 1-2 0-2.2 2-1 1-2 2.2.1L12 2.8Z" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>管理端
-          </button>
-        </div>
-
         <form novalidate @submit.prevent="submitLogin">
           <label class="field-label" for="account">账号</label>
           <div class="input-shell" :class="{ 'has-error': errors.account }">
@@ -398,11 +363,10 @@ onBeforeUnmount(() => {
           </button>
         </form>
 
-        <div v-if="role === 'farmer'" class="other-login">
+        <div class="other-login">
           <span></span><p>其他登录方式</p><span></span>
         </div>
         <button
-          v-if="role === 'farmer'"
           type="button"
           class="wechat-login"
           aria-label="微信登录"
@@ -414,8 +378,11 @@ onBeforeUnmount(() => {
             <path d="M28.9 20.2c0-3.6-3.7-6.5-8.2-6.5s-8.2 2.9-8.2 6.5 3.7 6.5 8.2 6.5c1 0 2-.2 2.9-.5l3 1.5-.7-2.7c1.9-1.2 3-2.9 3-4.8Zm-11-1.1a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm5.5 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z" />
           </svg>
         </button>
-        <p v-if="role === 'farmer'" class="register-line is-visible">
-          还没有账号？<button type="button" class="text-link" @click="openRegister">立即注册</button>
+        <p class="register-line is-visible">
+          还没有账号？
+          <button type="button" class="text-link" @click="openRegister('farmer')">注册养殖户</button>
+          <span class="register-sep">·</span>
+          <button type="button" class="text-link" @click="openRegister('admin')">注册管理账号</button>
         </p>
 
         <div class="card-security">
@@ -435,8 +402,31 @@ onBeforeUnmount(() => {
         <button class="register-close" type="button" aria-label="关闭注册弹窗" @click="closeRegister">×</button>
         <div class="card-eyebrow"><span />AQUAGUARD REGISTER<span /></div>
         <div class="register-heading">
-          <h2 id="registerTitle">创建养殖端账号</h2>
-          <p>注册后可查看与管理自己的塘口数据</p>
+          <h2 id="registerTitle">{{ registerForm.role === 'admin' ? '创建管理账号' : '创建养殖户账号' }}</h2>
+          <p>{{ registerForm.role === 'admin' ? '注册后进入平台管理端，登录时自动识别账号角色' : '注册后可查看与管理自己的塘口数据' }}</p>
+        </div>
+
+        <div class="role-switch register-role" role="tablist" aria-label="注册账号类型">
+          <button
+            type="button"
+            class="role-option"
+            :class="{ 'is-active': registerForm.role === 'farmer' }"
+            role="tab"
+            :aria-selected="registerForm.role === 'farmer'"
+            @click="registerForm.role = 'farmer'"
+          >
+            养殖户账号
+          </button>
+          <button
+            type="button"
+            class="role-option"
+            :class="{ 'is-active': registerForm.role === 'admin' }"
+            role="tab"
+            :aria-selected="registerForm.role === 'admin'"
+            @click="registerForm.role = 'admin'"
+          >
+            管理账号
+          </button>
         </div>
 
         <form novalidate @submit.prevent="submitRegister">
@@ -550,6 +540,15 @@ onBeforeUnmount(() => {
 
 .login-scene .data-float {
   backdrop-filter: blur(9px) saturate(1.3);
+}
+
+.register-role {
+  margin-bottom: 16px;
+}
+
+.register-sep {
+  margin: 0 4px;
+  color: #8aa6b9;
 }
 
 @media (max-width: 780px) {

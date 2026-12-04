@@ -36,6 +36,8 @@ export interface RegisterPayload {
   displayName: string
   password: string
   confirmPassword: string
+  /** 不传时后端按养殖户处理 */
+  role?: UserRole
 }
 
 export interface AccountUpdatePayload {

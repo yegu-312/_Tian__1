@@ -12,9 +12,9 @@ public interface AuthService {
     LoginVO login(String username, String password, String portal);
 
     /**
-     * 注册新账号（角色固定为 operator），成功返回可直接登录的用户信息。
+     * 注册新账号。role 为空时按养殖户处理，支持 farmer / admin。
      */
-    LoginVO register(String username, String displayName, String password, String confirmPassword);
+    LoginVO register(String username, String displayName, String password, String confirmPassword, String role);
 
     /** 提交实名认证 */
     void verify(Long userId, VerifyDTO dto);

@@ -47,7 +47,7 @@ public class AuthController {
     @PostMapping("/register")
     public Result<LoginVO> register(@Valid @RequestBody RegisterDTO dto, HttpServletRequest request) {
         LoginVO user = authService.register(
-                dto.getUsername(), dto.getDisplayName(), dto.getPassword(), dto.getConfirmPassword());
+                dto.getUsername(), dto.getDisplayName(), dto.getPassword(), dto.getConfirmPassword(), dto.getRole());
         startSession(request, user);
         return Result.success(user);
     }
