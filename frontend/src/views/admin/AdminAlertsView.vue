@@ -108,8 +108,7 @@ onMounted(load)
     <button class="btn btn-primary" :disabled="loading" @click="applyFilter">查询</button>
     <button class="btn" :disabled="loading" @click="resetFilter">重置</button>
     <div class="grow" />
-    <span class="pill" data-tone="warning">本页待确认 {{ pendingOnPage }}</span>
-    <span class="small muted">共 {{ total }} 条</span>
+    <span class="toolbar-total">待确认 <b>{{ pendingOnPage }}</b> · 共 <b>{{ total }}</b> 条</span>
   </div>
 
   <section class="card">

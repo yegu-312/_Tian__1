@@ -111,7 +111,7 @@ onMounted(load)
     <button class="btn btn-primary" :disabled="loading" @click="applyFilter">查询</button>
     <button class="btn" :disabled="loading" @click="resetFilter">重置</button>
     <div class="grow" />
-    <span class="small muted">共 {{ total }} 个账号</span>
+    <span class="toolbar-total">共 <b>{{ total }}</b> 个账号</span>
   </div>
 
   <section class="card">

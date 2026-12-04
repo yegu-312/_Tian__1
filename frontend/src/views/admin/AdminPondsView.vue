@@ -21,7 +21,6 @@ const size = ref(20)
 const rows = computed(() => data.value?.records ?? [])
 const total = computed(() => data.value?.total ?? 0)
 const totalPages = computed(() => data.value?.pages ?? 0)
-const activeOnPage = computed(() => rows.value.filter((pond) => pond.status === '在养').length)
 
 async function load() {
   loading.value = true
@@ -101,8 +100,7 @@ onMounted(load)
     <button class="btn btn-primary" :disabled="loading" @click="applyFilter">查询</button>
     <button class="btn" :disabled="loading" @click="resetFilter">重置</button>
     <div class="grow" />
-    <span class="pill" data-tone="success">本页在养 {{ activeOnPage }}</span>
-    <span class="pill" data-tone="info">共 {{ total }} 口塘</span>
+    <span class="toolbar-total">共 <b>{{ total }}</b> 口塘</span>
   </div>
 
   <section class="card">
@@ -181,12 +179,12 @@ onMounted(load)
 }
 
 .search-input {
-  width: 280px;
+  width: 240px;
 }
 
 .filter-toolbar .select {
-  width: 156px;
-  flex: 0 0 156px;
+  width: 140px;
+  flex: 0 0 140px;
 }
 
 .pager {

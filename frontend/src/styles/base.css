@@ -772,6 +772,34 @@ ul {
   flex-wrap: wrap;
 }
 
+/* 管理端筛选栏和表格卡片之间留出呼吸空间 */
+.filter-toolbar {
+  margin-bottom: 16px;
+}
+
+/* 右侧总计放在深色胶囊里，避免压在背景图上失去对比度 */
+.toolbar-total {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 999px;
+  background: rgba(10, 62, 94, 0.62);
+  color: #f3fbff;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  backdrop-filter: blur(12px) saturate(1.2);
+  box-shadow: 0 4px 14px rgba(3, 39, 65, 0.16);
+}
+
+.toolbar-total b {
+  color: #fff;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .divider {
   height: 1px;
   background: var(--border);
