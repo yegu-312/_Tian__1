@@ -665,12 +665,11 @@ onBeforeUnmount(() => {
 }
 
 .heading {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
+  flex: 1;
   text-align: center;
   white-space: nowrap;
+  min-width: 0;
+  margin: 0 20px;
 }
 
 .heading strong {
@@ -1461,10 +1460,10 @@ onBeforeUnmount(() => {
 
   .brand { width: auto; }
   .heading {
-    position: static;
     order: 3;
     width: 100%;
-    transform: none;
+    margin: 10px 0;
+    flex: none;
   }
   .heading strong { font-size: 18px; }
   .heading small { font-size: 8px; }
