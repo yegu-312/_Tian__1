@@ -64,10 +64,19 @@ interface Disposable {
 const terrainCache = new Map<string, CachedTerrain>()
 
 const TERRAIN_VERTEX = /* glsl */ `
+  uniform sampler2D regionMap;
+  uniform float hoverId;
+  uniform float hoverMix;
   varying vec2 vUv;
   void main() {
     vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec3 pos = position;
+    if (hoverId > 0.5 && hoverMix > 0.01) {
+      float id = floor(texture2D(regionMap, uv).r * 255.0 + 0.5);
+      float hovered = 1.0 - step(0.5, abs(id - hoverId));
+      pos.y += hovered * hoverMix * 0.022;
+    }
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
   }
 `
 
@@ -389,8 +398,16 @@ export class ScreenMapScene {
     return this.relief * terrainHeight(this.field, point[0], point[1])
   }
 
+  private hoverLiftAt(point: XY) {
+    if (!this.field || !this.hoverCode || this.hoverMix < 0.01) return 0
+    const entry = this.entries.get(this.hoverCode)
+    if (!entry) return 0
+    const id = regionIndexAt(this.field, point[0], point[1])
+    return id === entry.id ? this.hoverMix * 0.022 : 0
+  }
+
   private draped(lift: number) {
-    return (point: XY) => this.heightAt(point) + lift
+    return (point: XY) => this.heightAt(point) + lift + this.hoverLiftAt(point)
   }
 
   private applyHover() {
