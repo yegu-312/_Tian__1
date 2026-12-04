@@ -219,45 +219,89 @@ onMounted(load)
   gap: 16px;
 }
 
-/* 指标 / 图表类型 / 时间范围：下拉选择器（与顶部塘口选择器同一视觉语言） */
+/* 指标 / 图表类型 / 时间范围：现代下拉选择器 */
 .picker {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 8px 0 10px;
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+  height: 34px;
+  padding: 0 10px 0 12px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--surface) 95%, white));
   border: 1px solid var(--border-strong);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.5);
   color: var(--ink-2);
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
+  transition: all 0.2s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.picker::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), transparent 60%);
+  pointer-events: none;
 }
 
 .picker:hover {
-  border-color: var(--primary-soft);
+  border-color: var(--primary);
+  background: linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--surface) 90%, white));
+  box-shadow: 0 2px 6px rgba(var(--primary-rgb, 47, 208, 187), 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  transform: translateY(-1px);
 }
 
 .picker:focus-within {
   border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(var(--primary-rgb, 47, 208, 187), 0.2), 0 2px 8px rgba(0, 0, 0, 0.1);
+  transform: translateY(-1px);
+}
+
+.picker:active {
+  transform: translateY(0);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), inset 0 1px 1px rgba(0, 0, 0, 0.05);
 }
 
 .picker select {
   appearance: none;
   -webkit-appearance: none;
+  -moz-appearance: none;
   border: none;
   background: transparent;
   outline: none;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 13.5px;
+  font-weight: 500;
   color: var(--ink);
   cursor: pointer;
-  padding-right: 2px;
+  padding-right: 20px;
+  min-width: 60px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.picker select option {
+  background: var(--surface);
+  color: var(--ink);
+  padding: 8px 12px;
+}
+
+.picker select option:checked {
+  background: linear-gradient(to right, var(--primary-soft), var(--primary));
+  color: white;
 }
 
 .picker-caret {
   flex: 0 0 12px;
   color: var(--muted);
   pointer-events: none;
+  transition: transform 0.2s;
+}
+
+.picker:focus-within .picker-caret {
+  color: var(--primary);
+  transform: rotate(180deg);
 }
 </style>

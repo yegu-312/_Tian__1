@@ -1289,15 +1289,38 @@ onBeforeUnmount(() => {
 }
 
 .trend-select {
-  max-width: 104px;
-  padding: 3px 5px;
-  border: 1px solid rgba(91, 214, 255, 0.35);
-  border-radius: 5px;
+  max-width: 120px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid rgba(91, 214, 255, 0.5);
+  border-radius: var(--radius-sm);
   outline: none;
-  background: rgba(4, 39, 72, 0.85);
+  background: linear-gradient(180deg, rgba(4, 39, 72, 0.9), rgba(2, 25, 50, 0.9));
   color: #c9f3ff;
   font-family: inherit;
-  font-size: 10px;
+  font-size: 10.5px;
+  font-weight: 500;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2 4.5L6 8.5L10 4.5' stroke='%2387cce9' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 6px center;
+  padding-right: 22px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.trend-select:hover {
+  border-color: rgba(64, 234, 255, 0.8);
+  background: linear-gradient(180deg, rgba(8, 55, 95, 0.9), rgba(4, 35, 65, 0.9));
+  box-shadow: 0 2px 6px rgba(0, 207, 255, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+.trend-select:focus {
+  border-color: rgba(64, 234, 255, 1);
+  box-shadow: 0 0 0 2px rgba(64, 234, 255, 0.3), 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 
 .kpis {
