@@ -1,175 +1,226 @@
 <script setup lang="ts">
 /**
- * 省/市/县三级地图：用多层错位的 map series 伪造厚度，整体再做一次轻微俯视变换，
- * 得到参考稿那种"悬浮蓝色板块"的观感。悬停数据由父级渲染，避免被 3D 变换拉伸。
+ * 数据大屏三维地图：真实 GeoJSON 轮廓 + 真实高程山体 + 省市县三级下钻。
+ * Three.js 只负责画布，城市标签用 HTML 叠加，保证文字清晰且可点击。
  */
-import { computed, ref, watch } from 'vue'
-import type { EChartsOption } from 'echarts'
-import { registerMap } from '@/plugins/echarts'
-import EChart from '@/components/base/EChart.vue'
-import type { GeoCollection } from '@/assets/geo'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { loadJiangxiDem, type DemGrid, type GeoCollection } from '@/assets/geo'
 import type { RegionStat } from '@/utils/screenRegions'
+import { ScreenMapScene, type MapLabelAnchor, type MapLevel } from './mapScene'
 
-const props = withDefaults(
-  defineProps<{
-    geo: GeoCollection
-    mapName: string
-    stats: RegionStat[]
-    selectedCode?: string | null
-  }>(),
-  { selectedCode: null },
-)
+interface Props {
+  geo: GeoCollection
+  mapName: string
+  stats: RegionStat[]
+  selectedCode?: string | null
+  level?: MapLevel
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  selectedCode: null,
+  level: 'province',
+})
 
 const emit = defineEmits<{
   (event: 'select', stat: RegionStat): void
   (event: 'hover', payload: { stat: RegionStat; x: number; y: number } | null): void
+  (event: 'blank'): void
+  (event: 'scale', kmPerPixel: number): void
 }>()
 
-const chartRef = ref<InstanceType<typeof EChart> | null>(null)
-const hovered = ref<RegionStat | null>(null)
-const pointer = ref({ x: 0, y: 0 })
-
-watch(
-  () => [props.mapName, props.geo] as const,
-  ([mapName, geo]) => registerMap(mapName, geo as never),
-  { immediate: true },
-)
-
-/** 综合活跃度：鱼塘数 + 待办 + 预警，保证 0 值区域也有可读底色 */
-const maxScore = computed(() =>
-  Math.max(1, ...props.stats.map((s) => s.approved * 2 + s.pending + s.warnings * 0.6)),
-)
-
-function scoreOf(stat: RegionStat) {
-  return stat.approved * 2 + stat.pending + stat.warnings * 0.6
+interface PlacedLabel extends MapLabelAnchor {
+  left: number
+  top: number
 }
 
-function fillOf(stat: RegionStat) {
-  const t = Math.min(1, scoreOf(stat) / maxScore.value)
-  const hue = 166 - t * 24
-  const light = 22 + t * 15
-  return {
-    type: 'linear' as const,
-    x: 0,
-    y: 0,
-    x2: 0.8,
-    y2: 1,
-    colorStops: [
-      { offset: 0, color: `hsla(${hue + 8}, 82%, ${light + 12}%, 0.94)` },
-      { offset: 0.55, color: `hsla(${hue}, 76%, ${light}%, 0.92)` },
-      { offset: 1, color: `hsla(${hue - 10}, 78%, ${Math.max(12, light - 7)}%, 0.9)` },
-    ],
-  }
+interface Rect {
+  left: number
+  top: number
+  right: number
+  bottom: number
 }
 
-const option = computed<EChartsOption>(() => {
-  const base = {
-    type: 'map' as const,
-    map: props.mapName,
-    roam: false,
-    silent: true,
-    layoutCenter: ['50%', '50%'] as [string, string],
-    layoutSize: '112%',
-    label: { show: false },
-    emphasis: { disabled: true },
+const stageEl = ref<HTMLElement | null>(null)
+const labels = ref<PlacedLabel[]>([])
+const errorMessage = ref('')
+
+let scene: ScreenMapScene | null = null
+let observer: ResizeObserver | null = null
+let dem: DemGrid | null = null
+
+function overlaps(a: Rect, b: Rect) {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+}
+
+function layoutLabels(raw: MapLabelAnchor[], compact: boolean, width: number, height: number) {
+  const charWidth = compact ? 12.5 : 15.5
+  const labelHeight = compact ? 30 : 38
+  const offsets: Array<[number, number]> = compact
+    ? [[0, 0], [0, -17], [0, 17], [25, 0], [-25, 0], [0, -32], [0, 32], [27, 17], [-27, 17]]
+    : [[0, 0], [0, -22], [0, 22], [34, 0], [-34, 0], [0, -42], [0, 42]]
+
+  const occupied: Rect[] = [
+    { left: 0, top: 0, right: Math.min(width * 0.4, 270), bottom: 52 },
+    { left: 0, top: height - 42, right: width, bottom: height },
+  ]
+
+  const placed: PlacedLabel[] = []
+  const ordered = [...raw].sort((a, b) => b.stat.approved - a.stat.approved)
+
+  for (const item of ordered) {
+    const labelWidth = Math.max(item.name.length * charWidth, 34)
+    for (const [offsetX, offsetY] of offsets) {
+      const left = item.x + offsetX
+      const top = item.y + offsetY
+      const rect: Rect = {
+        left: left - labelWidth / 2,
+        top: top - labelHeight / 2,
+        right: left + labelWidth / 2,
+        bottom: top + labelHeight / 2,
+      }
+      if (rect.left < 2 || rect.right > width - 2 || rect.top < 2 || rect.bottom > height - 2) continue
+      if (occupied.some((area) => overlaps(area, rect))) continue
+      occupied.push(rect)
+      placed.push({ ...item, left, top })
+      break
+    }
   }
 
-  const top = {
-    ...base,
-    silent: false,
-    z: 20,
-    layoutSize: '112%',
-    label: {
-      show: true,
-      color: '#f1ffff',
-      fontSize: 15,
-      lineHeight: 18,
-      textBorderColor: 'rgba(4, 18, 34, 0.85)',
-      textBorderWidth: 2,
-      formatter: (params: unknown) => {
-        const item = params as { name?: string; data?: RegionStat | null }
-        if (!item.data) return String(item.name ?? '')
-        const score = item.data.approved * 2 + item.data.pending + item.data.warnings * 0.6
-        return score > 0
-          ? `{n|${item.name}}\n{v|${item.data.approved}}`
-          : `{n|${item.name}}`
-      },
-      rich: {
-        n: { fontSize: 15, color: '#f1ffff', fontWeight: 700 },
-        v: { fontSize: 18, color: '#b8ffd8', fontWeight: 700 },
-      },
-    },
-    itemStyle: {
-      borderColor: 'rgba(124, 255, 235, 0.8)',
-      borderWidth: 1,
-      shadowColor: 'rgba(0, 35, 30, 0.72)',
-      shadowBlur: 10,
-      shadowOffsetX: 2,
-      shadowOffsetY: 5,
-    },
-    emphasis: {
-      label: { color: '#ffffff' },
-      itemStyle: {
-        areaColor: 'rgba(84, 255, 202, 0.96)',
-        borderColor: '#ffffff',
-        borderWidth: 1.6,
-      },
-    },
-    data: props.stats.map((stat) => ({
-      ...stat,
-      value: stat.approved,
-      itemStyle: {
-        areaColor: stat.adcode === props.selectedCode ? 'rgba(76, 255, 210, 0.98)' : fillOf(stat),
-        borderColor:
-          stat.adcode === props.selectedCode
-            ? '#ffffff'
-            : stat.warnings > 0
-              ? 'rgba(255, 138, 128, 0.75)'
-              : 'rgba(83, 235, 214, 0.6)',
-        borderWidth: stat.adcode === props.selectedCode ? 1.8 : 1,
-      },
-    })),
+  return placed
+}
+
+function refreshLabels() {
+  const element = stageEl.value
+  if (!scene || !element) return
+  const width = element.clientWidth
+  const height = element.clientHeight
+  if (!width || !height) return
+  labels.value = layoutLabels(scene.getLabels(), props.level === 'city', width, height)
+}
+
+function emitScale() {
+  const kmPerPixel = scene?.kmPerPixel()
+  if (kmPerPixel) emit('scale', kmPerPixel)
+}
+
+async function rebuild() {
+  if (!scene) return
+  if (!dem) {
+    try {
+      dem = await loadJiangxiDem()
+    } catch (error) {
+      console.error('地形高程数据加载失败', error)
+      errorMessage.value = '地形高程数据加载失败，请刷新页面重试'
+      return
+    }
+  }
+  if (!scene) return
+  scene.setStats(props.stats)
+  scene.setData(props.geo, props.mapName, props.level, dem)
+  scene.setSelected(props.selectedCode)
+  refreshLabels()
+  emitScale()
+}
+
+function onPointerMove(event: MouseEvent) {
+  if (!scene) return
+  const stat = scene.pick(event.clientX, event.clientY)
+  scene.setHover(stat?.adcode ?? null)
+  emit('hover', stat ? { stat, x: event.clientX, y: event.clientY } : null)
+}
+
+function onPointerLeave() {
+  scene?.setHover(null)
+  emit('hover', null)
+}
+
+function onClick(event: MouseEvent) {
+  if (!scene) return
+  const stat = scene.pick(event.clientX, event.clientY)
+  if (stat) emit('select', stat)
+  else emit('blank')
+}
+
+function onLabelEnter(event: MouseEvent, label: PlacedLabel) {
+  scene?.setHover(label.adcode)
+  emit('hover', { stat: label.stat, x: event.clientX, y: event.clientY })
+}
+
+function onLabelLeave() {
+  scene?.setHover(null)
+  emit('hover', null)
+}
+
+onMounted(() => {
+  const element = stageEl.value
+  if (!element) return
+
+  try {
+    scene = new ScreenMapScene(element)
+  } catch (error) {
+    console.error('三维地图初始化失败', error)
+    errorMessage.value = '当前浏览器无法启用 WebGL，三维地图暂不可用'
+    return
   }
 
-  return { backgroundColor: 'transparent', series: [top] }
+  void rebuild()
+  observer = new ResizeObserver(() => {
+    if (!scene) return
+    scene.resize(element.clientWidth, element.clientHeight)
+    refreshLabels()
+    emitScale()
+  })
+  observer.observe(element)
 })
 
-let ready = false
 watch(
-  () => chartRef.value?.chart,
-  (chart) => {
-    if (!chart || ready) return
-    ready = true
-    chart.on('mouseover', (params) => {
-      const stat = (params as { data?: RegionStat }).data
-      if (!stat) return
-      hovered.value = stat
-      emit('hover', { stat, ...pointer.value })
-    })
-    chart.on('globalout', () => {
-      hovered.value = null
-      emit('hover', null)
-    })
-    chart.on('click', (params) => {
-      const stat = (params as { data?: RegionStat }).data
-      if (stat) emit('select', stat)
-    })
-  },
-  { immediate: true },
+  () => [props.geo, props.mapName] as const,
+  () => void rebuild(),
 )
 
-function onMove(event: MouseEvent) {
-  pointer.value = { x: event.clientX, y: event.clientY }
-  if (hovered.value) emit('hover', { stat: hovered.value, x: event.clientX, y: event.clientY })
-}
+watch(
+  () => props.stats,
+  (stats) => {
+    scene?.setStats(stats)
+    refreshLabels()
+  },
+)
+
+watch(
+  () => props.selectedCode,
+  (code) => scene?.setSelected(code ?? null),
+)
+
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  scene?.dispose()
+  scene = null
+})
 </script>
 
 <template>
-  <div class="screen-map" @mousemove="onMove" @mouseleave="emit('hover', null)">
-    <div class="map-stage">
-      <EChart ref="chartRef" :option="option" height="100%" />
+  <div class="screen-map" @mousemove="onPointerMove" @mouseleave="onPointerLeave" @click="onClick">
+    <div ref="stageEl" class="map-canvas" />
+
+    <div class="map-labels">
+      <button
+        v-for="label in labels"
+        :key="label.adcode"
+        type="button"
+        class="map-label"
+        :class="{ 'is-compact': level === 'city', 'is-selected': selectedCode === label.adcode }"
+        :style="{ left: `${label.left}px`, top: `${label.top}px` }"
+        @mouseenter="onLabelEnter($event, label)"
+        @mousemove.stop
+        @mouseleave="onLabelLeave"
+        @click.stop="emit('select', label.stat)"
+      >
+        <span class="label-name">{{ label.name }}</span>
+        <span class="label-value">{{ label.stat.approved }}</span>
+      </button>
     </div>
-    <div class="map-glow" />
+
+    <div v-if="errorMessage" class="map-error">{{ errorMessage }}</div>
   </div>
 </template>
 
@@ -181,28 +232,84 @@ function onMove(event: MouseEvent) {
   overflow: hidden;
 }
 
-/* 俯视角度：整体轻微后仰 + 微旋转，产生厚度透视 */
-.map-stage {
+.map-canvas {
   position: absolute;
-  inset: 1% 1% 0;
-  filter:
-    drop-shadow(0 10px 0 rgba(13, 123, 157, 0.95))
-    drop-shadow(0 20px 0 rgba(7, 76, 124, 0.95))
-    drop-shadow(0 32px 0 rgba(3, 39, 72, 0.95))
-    drop-shadow(0 46px 34px rgba(0, 0, 0, 0.58));
-  transform: perspective(1500px) rotateX(26deg) rotateZ(-1.2deg);
-  transform-origin: 50% 62%;
+  inset: 0;
 }
 
-.map-glow {
+.map-canvas :deep(canvas) {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.map-labels {
   position: absolute;
-  left: 50%;
-  top: 58%;
-  width: 62%;
-  height: 26%;
-  transform: translate(-50%, -50%);
-  background: radial-gradient(ellipse at center, rgba(53, 214, 255, 0.22), transparent 68%);
-  filter: blur(14px);
+  inset: 0;
   pointer-events: none;
+}
+
+.map-label {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: #f2ffff;
+  font-family: inherit;
+  line-height: 1.15;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translate(-50%, -50%);
+  transition: filter 0.2s ease;
+}
+
+.label-name {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-shadow: 0 0 8px rgba(0, 28, 48, 0.95), 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.label-value {
+  color: #b9ffd9;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 8px rgba(0, 40, 30, 0.9), 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+.map-label:hover,
+.map-label.is-selected {
+  filter: brightness(1.28);
+}
+
+.map-label.is-selected .label-name {
+  color: #ffffff;
+}
+
+.map-label.is-selected .label-value {
+  color: #7ff7ff;
+}
+
+.map-label.is-compact .label-name {
+  font-size: 12px;
+}
+
+.map-label.is-compact .label-value {
+  font-size: 11px;
+}
+
+.map-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #cfe9ff;
+  font-size: 13px;
 }
 </style>

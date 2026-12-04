@@ -10,6 +10,7 @@ import type { Alert, Pond, PondApply, PondRealtime, Weather } from '@/api/types'
 import type { EChartsOption } from 'echarts'
 import { num } from '@/utils/format'
 import { aggregateRegions, belongsToRegion, type RegionItem, type RegionStat } from '@/utils/screenRegions'
+import { scaleBarLength } from '@/utils/screenGeo'
 import { allRegionFeatures, jiangxiGeo, loadCityGeo, type GeoCollection } from '@/assets/geo'
 import TechPanel from '@/components/screen/TechPanel.vue'
 import ScreenMap from '@/components/screen/ScreenMap.vue'
@@ -30,6 +31,7 @@ const mapLevel = ref<'province' | 'city'>('province')
 const selectedCityCode = ref<string | null>(null)
 const selectedCountyCode = ref<string | null>(null)
 const hover = ref<{ stat: RegionStat; x: number; y: number } | null>(null)
+const mapKmPerPixel = ref<number | null>(null)
 const trendPondId = ref<string | number>('all')
 
 let timer: number | null = null
@@ -85,6 +87,7 @@ watch(
   [mapLevel, selectedCityCode],
   async ([level, code]) => {
     const request = ++geoRequest
+    hover.value = null
     if (level === 'city' && code) {
       const geo = await loadCityGeo(code)
       if (request !== geoRequest) return
@@ -99,6 +102,7 @@ watch(
 )
 
 const mapStats = computed(() => aggregateRegions(currentGeo.value.features, regionItems.value, allRegionFeatures))
+const scaleBar = computed(() => (mapKmPerPixel.value ? scaleBarLength(mapKmPerPixel.value, 120) : null))
 
 const kpis = computed(() => {
   const list = scopedCompare.value
@@ -287,14 +291,15 @@ async function load() {
 }
 
 function handleSelect(stat: RegionStat) {
-  selectedStat.value = stat
   if (mapLevel.value === 'province') {
     selectedCityCode.value = stat.adcode
     selectedCountyCode.value = null
+    selectedStat.value = null
     mapLevel.value = 'city'
     return
   }
   selectedCountyCode.value = selectedCountyCode.value === stat.adcode ? null : stat.adcode
+  selectedStat.value = selectedCountyCode.value ? stat : null
 }
 
 function goProvince() {
@@ -306,29 +311,7 @@ function goProvince() {
 
 function closeCityCard() {
   selectedStat.value = null
-  selectedCityCode.value = null
   selectedCountyCode.value = null
-  mapLevel.value = 'province'
-}
-
-function goCity() {
-  if (!selectedCityCode.value) return
-  mapLevel.value = 'city'
-  selectedCountyCode.value = null
-}
-
-const cardActionLabel = computed(() => {
-  if (selectedCountyCode.value) return '返回设区市'
-  return mapLevel.value === 'city' ? '返回全省' : '查看详情'
-})
-
-function cardAction() {
-  if (selectedCountyCode.value) {
-    selectedCountyCode.value = null
-    selectedStat.value = null
-    return
-  }
-  goProvince()
 }
 
 function onKeydown(event: KeyboardEvent) {
@@ -448,9 +431,19 @@ onBeforeUnmount(() => {
 
       <section class="map-stage" aria-label="江西省运营地图">
         <div class="map-tools">
-          <button type="button" :class="{ active: mapLevel === 'province' }" @click="goProvince">江西省</button>
-          <button type="button" @click="goProvince">全省</button>
-          <button type="button" :class="{ active: mapLevel === 'city' }" @click="goCity">设区市⌄</button>
+          <button
+            type="button"
+            class="crumb"
+            :class="{ active: mapLevel === 'province' }"
+            @click="goProvince"
+          >
+            江西省
+          </button>
+          <template v-if="mapLevel === 'city'">
+            <span class="crumb-sep">›</span>
+            <span class="crumb current">{{ selectedCityName }}</span>
+            <button type="button" class="crumb-back" @click="goProvince">返回全省</button>
+          </template>
         </div>
 
         <div class="map-aura" />
@@ -459,34 +452,44 @@ onBeforeUnmount(() => {
           :map-name="currentMapName"
           :stats="mapStats"
           :selected-code="selectedCode"
+          :level="mapLevel"
           @select="handleSelect"
           @hover="hover = $event"
+          @blank="closeCityCard"
+          @scale="mapKmPerPixel = $event"
         />
         <div class="map-vignette" />
-        <div class="map-relief" />
 
-        <div v-if="hover" class="map-tip" :style="{ left: `${hover.x + 18}px`, top: `${hover.y - 12}px` }">
+        <div
+          v-if="hover && hover.stat.adcode !== selectedStat?.adcode"
+          class="map-tip"
+          :style="{ left: `${hover.x + 18}px`, top: `${hover.y - 12}px` }"
+        >
           <b>{{ hover.stat.name }}</b>
-          <span>已获批 <i class="k-cyan">{{ hover.stat.approved }}</i> 口</span>
-          <span>待办事件 <i class="k-gold">{{ hover.stat.pending }}</i> 条</span>
-          <span>待处理预警 <i class="k-red">{{ hover.stat.warnings }}</i> 条</span>
+          <span>已获批<i class="k-cyan">{{ hover.stat.approved }}<small>口</small></i></span>
+          <span>待办事件<i class="k-gold">{{ hover.stat.pending }}<small>条</small></i></span>
+          <span>待处理预警<i class="k-red">{{ hover.stat.warnings }}<small>条</small></i></span>
         </div>
 
         <div v-if="selectedStat" class="city-card" @click.stop>
           <button type="button" class="city-close" aria-label="关闭" @click="closeCityCard">×</button>
           <div class="city-title">{{ selectedStat.name }} <span>▥</span></div>
           <div class="city-metric"><i />鱼塘总数 <b>{{ selectedStat.approved }}</b></div>
-          <div class="city-metric"><i class="mint" />在线鱼塘 <b>{{ selectedStat.approved }}</b></div>
+          <div class="city-metric"><i class="mint" />待办事件 <b>{{ selectedStat.pending }}</b></div>
           <div class="city-metric"><i class="coral" />风险预警 <b>{{ selectedStat.warnings }}</b></div>
-          <button type="button" class="city-detail" @click="cardAction">{{ cardActionLabel }}　›</button>
+          <button type="button" class="city-detail" @click="goProvince">返回全省　›</button>
         </div>
 
         <div class="map-foot">
           <span>◈　N</span>
-          <span>0　　50　　100　　200 km</span>
+          <span v-if="scaleBar" class="map-scale">
+            <i :style="{ width: `${scaleBar.pixels}px` }" />{{ scaleBar.km }} km
+          </span>
           <small>GIS TERRAIN · 3D VIEW</small>
         </div>
-        <div class="map-hint">点击地图城市查看运营详情</div>
+        <div class="map-hint">
+          {{ mapLevel === 'province' ? '点击城市进入设区市地图' : '点击县区查看运营详情' }}
+        </div>
       </section>
 
       <aside class="right-col">
@@ -931,10 +934,12 @@ onBeforeUnmount(() => {
   left: 5%;
   z-index: 3;
   display: flex;
+  align-items: center;
   gap: 6px;
 }
 
-.map-tools button {
+.map-tools button,
+.crumb.current {
   padding: 8px 15px;
   border: 1px solid rgba(120, 231, 255, 0.27);
   border-radius: 20px;
@@ -943,6 +948,9 @@ onBeforeUnmount(() => {
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
+}
+
+.map-tools button {
   cursor: pointer;
 }
 
@@ -950,6 +958,28 @@ onBeforeUnmount(() => {
   background: #08bde4;
   box-shadow: 0 0 16px rgba(0, 200, 255, 0.6);
   color: #fff;
+}
+
+.crumb.current {
+  background: rgba(8, 189, 228, 0.16);
+  border-color: rgba(84, 240, 255, 0.5);
+  color: #ffffff;
+}
+
+.crumb-sep {
+  color: rgba(170, 228, 255, 0.62);
+  font-size: 14px;
+}
+
+.map-tools .crumb-back {
+  padding: 7px 11px;
+  border-color: rgba(84, 240, 255, 0.25);
+  background: transparent;
+  color: #8beeff;
+}
+
+.map-tools .crumb-back:hover {
+  background: rgba(8, 189, 228, 0.18);
 }
 
 .map-aura {
@@ -976,22 +1006,9 @@ onBeforeUnmount(() => {
   background: radial-gradient(ellipse at 50% 55%, transparent 42%, rgba(0, 20, 45, 0.12) 100%);
 }
 
-.map-relief {
-  position: absolute;
-  inset: 12% 18%;
-  z-index: 2;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse at 34% 22%, rgba(190, 255, 211, 0.2), transparent 34%),
-    radial-gradient(ellipse at 64% 35%, rgba(90, 255, 192, 0.14), transparent 32%),
-    radial-gradient(ellipse at 48% 84%, rgba(0, 28, 43, 0.2), transparent 58%);
-  mix-blend-mode: soft-light;
-  filter: blur(9px);
-}
-
 .map-tip {
   position: fixed;
-  z-index: 20;
+  z-index: 7;
   min-width: 150px;
   padding: 10px 12px;
   border: 1px solid rgba(64, 234, 255, 0.65);
@@ -1001,8 +1018,7 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 
-.map-tip b,
-.map-tip span {
+.map-tip b {
   display: block;
 }
 
@@ -1012,16 +1028,25 @@ onBeforeUnmount(() => {
 }
 
 .map-tip span {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
   color: #b8ddec;
   font-size: 11px;
   line-height: 1.8;
 }
 
 .map-tip i {
-  float: right;
-  margin-left: 18px;
   font-style: normal;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-tip i small {
+  margin-left: 3px;
+  color: #b8ddec;
+  font-size: 10px;
+  font-weight: 400;
 }
 
 .k-cyan { color: var(--screen-cyan); }
@@ -1113,6 +1138,19 @@ onBeforeUnmount(() => {
   gap: 22px;
   color: #c6eafa;
   font-size: 10px;
+}
+
+.map-scale {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-scale i {
+  height: 6px;
+  border: 1px solid #c6eafa;
+  border-top: 0;
 }
 
 .map-foot small {
