@@ -51,7 +51,7 @@ const groupLabels = {
   <aside class="reference-sidebar" :class="{ 'is-collapsed': collapsed }">
     <!-- 品牌标识 -->
     <div class="brand">
-      <img src="/assets/brand/app-icon.svg" alt="AquaGuard" class="brand-mark" />
+      <img src="/assets/brand/aquaguard-logo.png" alt="AquaGuard" class="brand-mark" />
       <div v-if="!collapsed" class="brand-text">
         <div class="brand-name">AquaGuard</div>
         <div class="brand-sub">智慧鱼塘</div>
@@ -83,10 +83,10 @@ const groupLabels = {
       </section>
     </nav>
 
-    <!-- 侧栏宣传卡：素材本身已含文案，只按参考比例 181:141 显示 -->
+    <!-- 侧栏宣传卡：使用完整素材，按原始 845:535 比例展示，避免裁切文案 -->
     <div v-if="!collapsed" class="sidebar-promo">
       <img
-        src="/assets/sidebar/sidebar-promo-card.webp"
+        src="/assets/sidebar/aquaguard-sidebar-banner.png"
         alt="让每一口塘，都有数据守护"
         class="promo-image"
       />
@@ -141,8 +141,7 @@ const groupLabels = {
   width: 44px;
   height: 44px;
   flex-shrink: 0;
-  border-radius: 13px;
-  box-shadow: 0 6px 14px rgba(22, 143, 219, 0.2);
+  object-fit: contain;
 }
 
 .brand-name {
@@ -283,16 +282,15 @@ const groupLabels = {
   overflow: hidden;
   aspect-ratio: var(--sidebar-promo-ratio);
   flex-shrink: 0;
-  background: var(--sky-100);
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  box-shadow: 0 10px 24px rgba(27, 96, 142, 0.12);
+  background: transparent;
 }
 
 .promo-image {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
 }
 
 /* ---------- 收起按钮 ---------- */
