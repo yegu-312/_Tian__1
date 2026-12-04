@@ -183,7 +183,7 @@ router.beforeEach(async (to) => {
 
   if (to.meta.public) {
     if (auth.isAuthenticated) {
-      return auth.isAdmin ? '/admin/overview' : '/overview'
+      return auth.isAdmin ? '/screen' : '/overview'
     }
     return true
   }
@@ -199,7 +199,7 @@ router.beforeEach(async (to) => {
 
   const roles = to.meta.roles as string[] | undefined
   if (roles && !roles.includes(auth.user?.role ?? '')) {
-    return auth.isAdmin ? '/admin/overview' : '/overview'
+    return auth.isAdmin ? '/screen' : '/overview'
   }
 
   return true
