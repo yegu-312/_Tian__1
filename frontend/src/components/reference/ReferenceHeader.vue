@@ -84,8 +84,8 @@ const userInitial = computed(() => {
       </div>
     </div>
 
-    <!-- 中间：天气与时钟 -->
-    <div class="header-center">
+    <!-- 右侧：天气、时钟与控制 -->
+    <div class="header-right">
       <div v-if="weather" class="weather-chip">
         <AssetIcon :name="weather.icon" :size="20" class="chip-icon" />
         <div class="chip-text-group">
@@ -101,10 +101,7 @@ const userInitial = computed(() => {
           <span class="chip-sub">{{ date }}</span>
         </div>
       </div>
-    </div>
 
-    <!-- 右侧：控制与用户 -->
-    <div class="header-right">
       <button type="button" class="control-btn" title="刷新" @click="emit('refresh')">
         <AssetIcon name="refresh" :size="20" />
       </button>
@@ -140,7 +137,6 @@ const userInitial = computed(() => {
 }
 
 .header-left,
-.header-center,
 .header-right {
   display: flex;
   align-items: center;
@@ -442,7 +438,6 @@ const userInitial = computed(() => {
   }
 
   .header-left,
-  .header-center,
   .header-right {
     flex: 1 1 100%;
     justify-content: space-between;

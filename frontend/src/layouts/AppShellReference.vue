@@ -62,8 +62,13 @@ function switchPond(event: Event) {
 }
 
 async function loadWeather() {
-  if (!activeId.value) return
-  weather.value = await weatherApi.current(activeId.value)
+  try {
+    // 管理端没有塘口时用后端默认城市，养殖端按当前塘口所在城市
+    weather.value = await weatherApi.current(activeId.value ?? undefined)
+  } catch (error) {
+    console.error('天气数据加载失败', error)
+    weather.value = null
+  }
 }
 
 async function handleLogout() {
@@ -77,10 +82,8 @@ let alertTimer: number | undefined
 onMounted(async () => {
   await Promise.all([pondStore.load(), ui.loadPendingAlerts()])
 
-  if (isFarmArea.value) {
-    realtime.start(activeId.value)
-    void loadWeather()
-  }
+  if (isFarmArea.value) realtime.start(activeId.value)
+  void loadWeather()
 
   alertTimer = window.setInterval(() => void ui.loadPendingAlerts(), 30000)
 })
@@ -98,6 +101,7 @@ watch(
       return
     }
     if (!realtime.running) realtime.start(activeId.value)
+    void loadWeather()
   },
 )
 
@@ -126,7 +130,7 @@ watch(
     <div class="main" :class="{ 'is-collapsed': collapsed }">
       <ReferenceHeader
         :location="isAdminArea ? '全平台视图' : ''"
-        :weather="isFarmArea ? weatherInfo : null"
+        :weather="weatherInfo"
         :pending-alerts="ui.pendingAlerts"
         :user-name="personName"
         :user-role="roleLabel"
