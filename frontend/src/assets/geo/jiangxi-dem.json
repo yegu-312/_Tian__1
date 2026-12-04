@@ -1,0 +1,13 @@
+{
+  "source": "AWS Open Data Terrain Tiles (Terrarium), z9",
+  "bounds": [
+    113.559,
+    24.466,
+    118.503,
+    30.097
+  ],
+  "width": 1648,
+  "height": 1877,
+  "maxElevation": 2200,
+  "encoding": "elevation = (value / 255)^2 * maxElevation"
+}
