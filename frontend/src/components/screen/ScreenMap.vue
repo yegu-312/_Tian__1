@@ -39,14 +39,27 @@ watch(
 const maxScore = computed(() =>
   Math.max(1, ...props.stats.map((s) => s.approved * 2 + s.pending + s.warnings * 0.6)),
 )
+
 function scoreOf(stat: RegionStat) {
   return stat.approved * 2 + stat.pending + stat.warnings * 0.6
 }
+
 function fillOf(stat: RegionStat) {
   const t = Math.min(1, scoreOf(stat) / maxScore.value)
-  const light = 30 + t * 30
-  const alpha = 0.72 + t * 0.24
-  return `hsla(${204 - t * 16}, 90%, ${light}%, ${alpha})`
+  const hue = 166 - t * 24
+  const light = 22 + t * 15
+  return {
+    type: 'linear' as const,
+    x: 0,
+    y: 0,
+    x2: 0.8,
+    y2: 1,
+    colorStops: [
+      { offset: 0, color: `hsla(${hue + 8}, 82%, ${light + 12}%, 0.94)` },
+      { offset: 0.55, color: `hsla(${hue}, 76%, ${light}%, 0.92)` },
+      { offset: 1, color: `hsla(${hue - 10}, 78%, ${Math.max(12, light - 7)}%, 0.9)` },
+    ],
+  }
 }
 
 const option = computed<EChartsOption>(() => {
@@ -55,8 +68,8 @@ const option = computed<EChartsOption>(() => {
     map: props.mapName,
     roam: false,
     silent: true,
-    layoutCenter: ['50%', '48%'] as [string, string],
-    layoutSize: '96%',
+    layoutCenter: ['50%', '50%'] as [string, string],
+    layoutSize: '112%',
     label: { show: false },
     emphasis: { disabled: true },
   }
@@ -65,12 +78,12 @@ const option = computed<EChartsOption>(() => {
     ...base,
     silent: false,
     z: 20,
-    layoutSize: '96%',
+    layoutSize: '112%',
     label: {
       show: true,
-      color: '#eaf9ff',
-      fontSize: 12,
-      lineHeight: 15,
+      color: '#f1ffff',
+      fontSize: 15,
+      lineHeight: 18,
       textBorderColor: 'rgba(4, 18, 34, 0.85)',
       textBorderWidth: 2,
       formatter: (params: unknown) => {
@@ -82,21 +95,22 @@ const option = computed<EChartsOption>(() => {
           : `{n|${item.name}}`
       },
       rich: {
-        n: { fontSize: 12, color: '#eaf9ff' },
-        v: { fontSize: 13, color: '#8ff0ff', fontWeight: 600 },
+        n: { fontSize: 15, color: '#f1ffff', fontWeight: 700 },
+        v: { fontSize: 18, color: '#b8ffd8', fontWeight: 700 },
       },
     },
     itemStyle: {
-      borderColor: 'rgba(150, 232, 255, 0.75)',
+      borderColor: 'rgba(124, 255, 235, 0.8)',
       borderWidth: 1,
-      shadowColor: 'rgba(53, 214, 255, 0.45)',
-      shadowBlur: 14,
-      shadowOffsetY: 4,
+      shadowColor: 'rgba(0, 35, 30, 0.72)',
+      shadowBlur: 10,
+      shadowOffsetX: 2,
+      shadowOffsetY: 5,
     },
     emphasis: {
       label: { color: '#ffffff' },
       itemStyle: {
-        areaColor: 'rgba(90, 226, 255, 0.95)',
+        areaColor: 'rgba(84, 255, 202, 0.96)',
         borderColor: '#ffffff',
         borderWidth: 1.6,
       },
@@ -105,14 +119,13 @@ const option = computed<EChartsOption>(() => {
       ...stat,
       value: stat.approved,
       itemStyle: {
-        areaColor:
-          stat.adcode === props.selectedCode ? 'rgba(130, 236, 255, 0.95)' : fillOf(stat),
+        areaColor: stat.adcode === props.selectedCode ? 'rgba(76, 255, 210, 0.98)' : fillOf(stat),
         borderColor:
           stat.adcode === props.selectedCode
             ? '#ffffff'
             : stat.warnings > 0
               ? 'rgba(255, 138, 128, 0.75)'
-              : 'rgba(110, 208, 255, 0.5)',
+              : 'rgba(83, 235, 214, 0.6)',
         borderWidth: stat.adcode === props.selectedCode ? 1.8 : 1,
       },
     })),
@@ -173,10 +186,10 @@ function onMove(event: MouseEvent) {
   position: absolute;
   inset: 1% 1% 0;
   filter:
-    drop-shadow(0 6px 0 rgba(18, 96, 158, 0.95))
-    drop-shadow(0 12px 0 rgba(12, 66, 116, 0.95))
-    drop-shadow(0 19px 0 rgba(7, 38, 70, 0.95))
-    drop-shadow(0 30px 26px rgba(0, 0, 0, 0.5));
+    drop-shadow(0 10px 0 rgba(13, 123, 157, 0.95))
+    drop-shadow(0 20px 0 rgba(7, 76, 124, 0.95))
+    drop-shadow(0 32px 0 rgba(3, 39, 72, 0.95))
+    drop-shadow(0 46px 34px rgba(0, 0, 0, 0.58));
   transform: perspective(1500px) rotateX(26deg) rotateZ(-1.2deg);
   transform-origin: 50% 62%;
 }

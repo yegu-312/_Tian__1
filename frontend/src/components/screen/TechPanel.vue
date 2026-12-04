@@ -40,13 +40,15 @@ withDefaults(
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background:
-    linear-gradient(180deg, rgba(12, 46, 84, 0.72) 0%, rgba(6, 24, 46, 0.62) 100%);
-  border: 1px solid rgba(64, 158, 255, 0.22);
+  overflow: hidden;
+  background: linear-gradient(135deg, rgba(5, 77, 125, 0.68), rgba(2, 42, 82, 0.56));
+  border: 1px solid rgba(64, 213, 255, 0.5);
+  border-radius: 13px;
   box-shadow:
-    inset 0 0 32px rgba(24, 108, 190, 0.18),
-    0 8px 24px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(2px);
+    inset 0 1px 0 rgba(197, 247, 255, 0.16),
+    0 8px 30px rgba(0, 26, 59, 0.33),
+    0 0 18px rgba(8, 183, 245, 0.13);
+  backdrop-filter: blur(13px);
 }
 
 .tech-panel::before {
@@ -62,8 +64,8 @@ withDefaults(
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 38px;
-  padding: 0 14px 0 18px;
+  height: 43px;
+  padding: 0 15px;
   flex: none;
 }
 
@@ -80,17 +82,17 @@ withDefaults(
 .panel-title {
   flex: none;
   white-space: nowrap;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.01em;
   color: #d9f1ff;
   text-shadow: 0 0 12px rgba(53, 214, 255, 0.45);
 }
 
 .panel-sub {
   font-size: 11px;
-  color: rgba(126, 166, 200, 0.72);
-  letter-spacing: 0.04em;
+  color: rgba(180, 217, 238, 0.82);
+  letter-spacing: 0.01em;
 }
 
 .panel-actions {
@@ -121,7 +123,7 @@ withDefaults(
   position: relative;
   flex: 1;
   min-height: 0;
-  padding: 12px 14px 14px;
+  padding: 4px 0 0;
   overflow: hidden;
 }
 

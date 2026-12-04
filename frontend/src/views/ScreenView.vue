@@ -3,10 +3,12 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import dayjs from 'dayjs'
 import { monitorApi, pondApi } from '@/api/farm'
+import { weatherApi } from '@/api/weather'
 import { adminApi } from '@/api/admin'
-import type { Alert, Pond, PondApply, PondRealtime } from '@/api/types'
+import { useAuthStore } from '@/stores/auth'
+import type { Alert, Pond, PondApply, PondRealtime, Weather } from '@/api/types'
 import type { EChartsOption } from 'echarts'
-import { clockTime, num } from '@/utils/format'
+import { num } from '@/utils/format'
 import { aggregateRegions, belongsToRegion, type RegionItem, type RegionStat } from '@/utils/screenRegions'
 import { allRegionFeatures, jiangxiGeo, loadCityGeo, type GeoCollection } from '@/assets/geo'
 import TechPanel from '@/components/screen/TechPanel.vue'
@@ -15,13 +17,15 @@ import EChart from '@/components/base/EChart.vue'
 import AppIcon from '@/components/base/AppIcon.vue'
 
 const router = useRouter()
+const auth = useAuthStore()
 
 const ponds = ref<Pond[]>([])
 const compare = ref<PondRealtime[]>([])
 const alerts = ref<Alert[]>([])
 const applications = ref<PondApply[]>([])
 const now = ref(dayjs())
-const online = ref(false)
+const weather = ref<Weather | null>(null)
+const selectedStat = ref<RegionStat | null>(null)
 const mapLevel = ref<'province' | 'city'>('province')
 const selectedCityCode = ref<string | null>(null)
 const selectedCountyCode = ref<string | null>(null)
@@ -52,6 +56,8 @@ const selectedCountyName = computed(
   () => allRegionFeatures.find((f) => String(f.properties.adcode) === selectedCountyCode.value)?.properties.name,
 )
 const scopeLabel = computed(() => selectedCountyName.value ?? selectedCityName.value ?? '江西省')
+const userLabel = computed(() => auth.displayName.split('·').pop() || auth.displayName)
+const userInitial = computed(() => userLabel.value.slice(0, 1))
 const inScope = (address: string | null) =>
   !selectedCode.value || belongsToRegion(address, selectedCode.value, allRegionFeatures)
 
@@ -107,6 +113,8 @@ const kpis = computed(() => {
   }
 })
 
+const warningBadge = computed(() => (kpis.value.warnings > 99 ? '99+' : String(kpis.value.warnings)))
+
 const todoCards = computed(() => [
   {
     label: '鱼塘申请',
@@ -137,11 +145,11 @@ const todoCards = computed(() => [
 const applyList = computed(() =>
   [...scopedPendingCreates.value, ...scopedPendingDisposes.value]
     .sort((a, b) => (a.applyTime < b.applyTime ? 1 : -1))
-    .slice(0, 5),
+    .slice(0, 3),
 )
 
 const alertList = computed(() =>
-  [...scopedPendingAlerts.value].sort((a, b) => (a.pondTime < b.pondTime ? 1 : -1)).slice(0, 5),
+  [...scopedPendingAlerts.value].sort((a, b) => (a.pondTime < b.pondTime ? 1 : -1)).slice(0, 3),
 )
 
 const ranking = computed(() => [...mapStats.value].sort((a, b) => b.approved - a.approved).slice(0, 5))
@@ -155,10 +163,7 @@ const levelCounts = computed(() => {
   return counts
 })
 const riskTotal = computed(() => levelCounts.value.urgent + levelCounts.value.warn + levelCounts.value.info)
-const pondClock = computed(() => {
-  const first = scopedCompare.value[0]?.realtime.pondTime
-  return first ? clockTime(first) : '—'
-})
+
 
 const trendBase = computed(() => {
   if (trendPondId.value !== 'all') {
@@ -269,13 +274,20 @@ async function load() {
     compare.value = pondList.length
       ? await monitorApi.compare(pondList.map((pond) => pond.id), { historyLimit: 120 })
       : []
-    online.value = true
-  } catch {
-    online.value = false
+    if (pondList[0]) {
+      try {
+        weather.value = await weatherApi.current(pondList[0].id)
+      } catch {
+        weather.value = null
+      }
+    }
+  } catch (error) {
+    console.error('大屏数据加载失败', error)
   }
 }
 
 function handleSelect(stat: RegionStat) {
+  selectedStat.value = stat
   if (mapLevel.value === 'province') {
     selectedCityCode.value = stat.adcode
     selectedCountyCode.value = null
@@ -289,6 +301,14 @@ function goProvince() {
   mapLevel.value = 'province'
   selectedCityCode.value = null
   selectedCountyCode.value = null
+  selectedStat.value = null
+}
+
+function closeCityCard() {
+  selectedStat.value = null
+  selectedCityCode.value = null
+  selectedCountyCode.value = null
+  mapLevel.value = 'province'
 }
 
 function goCity() {
@@ -297,13 +317,33 @@ function goCity() {
   selectedCountyCode.value = null
 }
 
+const cardActionLabel = computed(() => {
+  if (selectedCountyCode.value) return '返回设区市'
+  return mapLevel.value === 'city' ? '返回全省' : '查看详情'
+})
+
+function cardAction() {
+  if (selectedCountyCode.value) {
+    selectedCountyCode.value = null
+    selectedStat.value = null
+    return
+  }
+  goProvince()
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') closeCityCard()
+}
+
 onMounted(() => {
   load()
+  window.addEventListener('keydown', onKeydown)
   timer = window.setInterval(load, 10000)
   clockTimer = window.setInterval(() => (now.value = dayjs()), 1000)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
   if (timer) window.clearInterval(timer)
   if (clockTimer) window.clearInterval(clockTimer)
 })
@@ -312,198 +352,173 @@ onBeforeUnmount(() => {
 <template>
   <div class="screen">
     <div class="screen-bg" />
-    <i class="frame-corner tl" />
-    <i class="frame-corner tr" />
-    <i class="frame-corner bl" />
-    <i class="frame-corner br" />
+    <div class="screen-shade" />
 
     <header class="screen-head">
-      <nav class="head-tabs">
-        <span class="tab is-active">态势总览</span>
-        <span class="tab">事件处置</span>
-        <span class="tab">运行监测</span>
-      </nav>
-      <div class="head-title">
-        <span class="head-title-main">智慧鱼塘 · 江西省运营大屏</span>
-        <span class="head-title-sub">AQUAGUARD · JIANGXI SMART POND OPERATION CENTER</span>
+      <button type="button" class="brand" @click="router.push('/admin/overview')">
+        <img src="/assets/brand/app-icon.svg" alt="AquaGuard" class="brand-mark" />
+        <span class="brand-copy">
+          <b>AquaGuard</b>
+          <small>智慧鱼塘</small>
+        </span>
+      </button>
+
+      <div class="province">
+        <AppIcon name="pin" :size="14" />
+        <span>{{ scopeLabel }}</span>
+        <AppIcon name="chevron-down" :size="12" />
       </div>
-      <div class="head-meta">
-        <span class="live" :class="{ 'is-off': !online }"><i />{{ online ? '实时在线' : '连接中断' }}</span>
-        <span class="clock">{{ now.format('YYYY-MM-DD HH:mm:ss') }}</span>
-        <button class="ghost-btn" @click="router.push('/admin/overview')">
-          <AppIcon name="logout" :size="13" />返回后台
+
+      <div class="heading">
+        <strong>智慧鱼塘 · 江西省运营中心</strong>
+        <small>AQUAGUARD · JIANGXI SMART POND OPERATION CENTER</small>
+      </div>
+
+      <div class="top-meta">
+        <span v-if="weather" class="meta-item weather">
+          <span class="meta-sun">☀</span>
+          <b>{{ Math.round(weather.temperature) }}°C</b>
+          <small>{{ weather.text }}</small>
+        </span>
+        <span class="meta-item clock">
+          <AppIcon name="clock" :size="15" />
+          <b>{{ now.format('HH:mm:ss') }}</b>
+          <small>{{ now.format('M月D日 dddd') }}</small>
+        </span>
+        <button type="button" class="notice" aria-label="查看告警" @click="router.push('/admin/alerts')">
+          <AppIcon name="bell" :size="18" />
+          <i>{{ warningBadge }}</i>
+        </button>
+        <button type="button" class="user" @click="router.push('/admin/overview')">
+          <span class="user-avatar">{{ userInitial }}</span>
+          <span class="user-copy">
+            <b>{{ userLabel }}</b>
+            <small>管理员</small>
+          </span>
         </button>
       </div>
     </header>
 
-    <main class="screen-body">
-      <aside class="col">
-        <TechPanel title="待办总览" sub="TO-DO OVERVIEW" :badge="kpis.todo">
-          <div class="todo-row">
+    <main class="dashboard">
+      <aside class="left-col">
+        <TechPanel title="待办事项" sub="TO-DO" :badge="kpis.todo" class="todo-panel">
+          <div class="todo-metrics">
             <button
               v-for="card in todoCards"
               :key="card.label"
-              class="todo-card"
-              :class="`tone-${card.tone}`"
+              type="button"
+              class="todo-metric"
+              :data-tone="card.tone"
               @click="router.push(card.route)"
             >
-              <span class="todo-mark">{{ card.mark }}</span>
-              <span class="todo-num">{{ card.value }}</span>
-              <span class="todo-label">{{ card.label }}<em>{{ card.unit }}</em></span>
+              <strong>{{ card.value }}</strong>
+              <span>{{ card.label }}</span>
             </button>
           </div>
         </TechPanel>
 
         <TechPanel title="鱼塘申请" sub="APPLICATIONS" :badge="applyList.length" class="apply-panel">
           <ul class="feed">
-            <li v-for="item in applyList" :key="item.id" class="feed-item">
-              <span class="dot" :class="item.applyType === 'create' ? 'is-cyan' : 'is-red'" />
-              <div class="feed-main">
-                <p class="feed-title">{{ item.pondName || `申请 #${item.id}` }}</p>
-                <p class="feed-sub">{{ item.applyTypeDesc }} · {{ item.ownerName || '—' }}</p>
+            <li v-for="item in applyList" :key="item.id">
+              <i class="feed-dot" :class="item.applyType === 'create' ? 'is-cyan' : 'is-red'" />
+              <div class="feed-copy">
+                <b>{{ item.pondName || `申请 #${item.id}` }}</b>
+                <small>{{ item.applyTypeDesc }} · {{ item.ownerName || '—' }}</small>
               </div>
-              <span class="feed-time">{{ shortTime(item.applyTime) }}</span>
+              <time>{{ shortTime(item.applyTime) }}</time>
             </li>
-            <li v-if="!applyList.length" class="empty">
-              <AppIcon name="check" :size="22" />
-              <span>暂无待审申请</span>
-            </li>
+            <li v-if="!applyList.length" class="feed-empty">暂无待审申请</li>
           </ul>
         </TechPanel>
 
-        <TechPanel title="异常处置" sub="ALERTS" :badge="scopedPendingAlerts.length" class="grow">
+        <TechPanel title="异常处置" sub="ALERTS" :badge="scopedPendingAlerts.length" class="alert-panel">
           <ul class="feed">
-            <li v-for="item in alertList" :key="item.id" class="feed-item">
-              <span class="dot" :class="item.level === 'urgent' ? 'is-red' : 'is-amber'" />
-              <div class="feed-main">
-                <p class="feed-title">{{ item.message }}</p>
-                <p class="feed-sub">{{ item.alertTypeDesc }} · {{ item.levelDesc }}</p>
+            <li v-for="item in alertList" :key="item.id">
+              <i class="feed-dot" :class="item.level === 'urgent' ? 'is-red' : 'is-gold'" />
+              <div class="feed-copy">
+                <b>{{ item.message }}</b>
+                <small>{{ pondAddress(item.pondId) || '—' }} · {{ item.levelDesc }}</small>
               </div>
-              <span class="feed-time">{{ shortTime(item.pondTime) }}</span>
+              <time>{{ shortTime(item.pondTime) }}</time>
             </li>
-            <li v-if="!alertList.length" class="empty">
-              <AppIcon name="check" :size="22" />
-              <span>暂无待处理异常</span>
-            </li>
+            <li v-if="!alertList.length" class="feed-empty">暂无待处理异常</li>
           </ul>
         </TechPanel>
       </aside>
 
-      <section class="col center">
-        <div class="map-crumb">
-          <button class="crumb" :class="{ 'is-current': mapLevel === 'province' }" @click="goProvince">江西省</button>
-          <template v-if="selectedCityCode">
-            <span class="crumb-sep">/</span>
-            <button class="crumb" :class="{ 'is-current': !selectedCountyCode }" @click="goCity">
-              {{ selectedCityName }}
-            </button>
-          </template>
-          <template v-if="selectedCountyName">
-            <span class="crumb-sep">/</span>
-            <span class="crumb is-current">{{ selectedCountyName }}</span>
-          </template>
-          <span class="crumb-tip">{{ mapLevel === 'province' ? '点击地市下钻' : '点击区县查看明细' }}</span>
+      <section class="map-stage" aria-label="江西省运营地图">
+        <div class="map-tools">
+          <button type="button" :class="{ active: mapLevel === 'province' }" @click="goProvince">江西省</button>
+          <button type="button" @click="goProvince">全省</button>
+          <button type="button" :class="{ active: mapLevel === 'city' }" @click="goCity">设区市⌄</button>
         </div>
 
-        <div class="map-wrap">
-          <div class="map-backdrop">
-            <svg viewBox="0 0 800 620" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-              <defs>
-                <radialGradient id="mb-core" cx="50%" cy="46%" r="52%">
-                  <stop offset="0%" stop-color="#3fd6ff" stop-opacity=".20" />
-                  <stop offset="60%" stop-color="#2a9fe0" stop-opacity=".07" />
-                  <stop offset="100%" stop-color="#2a9fe0" stop-opacity="0" />
-                </radialGradient>
-                <pattern id="mb-grid" width="46" height="46" patternUnits="userSpaceOnUse">
-                  <path d="M46 0H0V46" fill="none" stroke="#3aa8dd" stroke-opacity=".12" stroke-width="1" />
-                </pattern>
-              </defs>
-              <rect width="800" height="620" fill="url(#mb-grid)" />
-              <ellipse cx="400" cy="290" rx="330" ry="250" fill="url(#mb-core)" />
-              <g fill="none" stroke="#4fc3f0" stroke-opacity=".16">
-                <circle cx="400" cy="290" r="180" />
-                <circle cx="400" cy="290" r="248" stroke-dasharray="4 10" />
-                <circle cx="400" cy="290" r="306" stroke-opacity=".08" />
-              </g>
-              <g stroke="#4fc3f0" stroke-opacity=".22" stroke-width="1">
-                <path d="M400 40v46M400 534v46M150 290h46M604 290h46" />
-              </g>
-              <circle cx="400" cy="290" r="3" fill="#5fe0ff" fill-opacity=".7" />
-            </svg>
-          </div>
+        <div class="map-aura" />
+        <ScreenMap
+          :geo="currentGeo"
+          :map-name="currentMapName"
+          :stats="mapStats"
+          :selected-code="selectedCode"
+          @select="handleSelect"
+          @hover="hover = $event"
+        />
+        <div class="map-vignette" />
+        <div class="map-relief" />
 
-          <ScreenMap
-            :geo="currentGeo"
-            :map-name="currentMapName"
-            :stats="mapStats"
-            :selected-code="selectedCode"
-            @select="handleSelect"
-            @hover="hover = $event"
-          />
+        <div v-if="hover" class="map-tip" :style="{ left: `${hover.x + 18}px`, top: `${hover.y - 12}px` }">
+          <b>{{ hover.stat.name }}</b>
+          <span>已获批 <i class="k-cyan">{{ hover.stat.approved }}</i> 口</span>
+          <span>待办事件 <i class="k-gold">{{ hover.stat.pending }}</i> 条</span>
+          <span>待处理预警 <i class="k-red">{{ hover.stat.warnings }}</i> 条</span>
+        </div>
 
-          <div class="map-sheen" />
-          <div v-if="hover" class="map-tip" :style="{ left: `${hover.x + 18}px`, top: `${hover.y - 12}px` }">
-            <p class="tip-name">{{ hover.stat.name }}</p>
-            <p class="tip-row"><i class="k k-cyan" />已获批<b>{{ hover.stat.approved }}</b> 口</p>
-            <p class="tip-row"><i class="k k-amber" />待办事件<b>{{ hover.stat.pending }}</b> 条</p>
-            <p class="tip-row"><i class="k k-red" />待处理预警<b>{{ hover.stat.warnings }}</b> 条</p>
-          </div>
+        <div v-if="selectedStat" class="city-card" @click.stop>
+          <button type="button" class="city-close" aria-label="关闭" @click="closeCityCard">×</button>
+          <div class="city-title">{{ selectedStat.name }} <span>▥</span></div>
+          <div class="city-metric"><i />鱼塘总数 <b>{{ selectedStat.approved }}</b></div>
+          <div class="city-metric"><i class="mint" />在线鱼塘 <b>{{ selectedStat.approved }}</b></div>
+          <div class="city-metric"><i class="coral" />风险预警 <b>{{ selectedStat.warnings }}</b></div>
+          <button type="button" class="city-detail" @click="cardAction">{{ cardActionLabel }}　›</button>
         </div>
 
         <div class="map-foot">
-          <div class="foot-cell">
-            <span class="foot-label">已获批鱼塘</span>
-            <span class="foot-value">{{ kpis.approved }}<em>口</em></span>
-          </div>
-          <div class="foot-cell">
-            <span class="foot-label">待办事件</span>
-            <span class="foot-value is-amber">{{ kpis.todo }}<em>条</em></span>
-          </div>
-          <div class="foot-cell">
-            <span class="foot-label">待处理预警</span>
-            <span class="foot-value is-red">{{ kpis.warnings }}<em>条</em></span>
-          </div>
-          <div class="foot-cell">
-            <span class="foot-label">增氧机运行</span>
-            <span class="foot-value is-green">{{ kpis.running }}<em>台</em></span>
-          </div>
-          <div class="foot-cell">
-            <span class="foot-label">平均溶氧</span>
-            <span class="foot-value">{{ kpis.avgDo }}<em>mg/L</em></span>
-          </div>
+          <span>◈　N</span>
+          <span>0　　50　　100　　200 km</span>
+          <small>GIS TERRAIN · 3D VIEW</small>
         </div>
+        <div class="map-hint">点击地图城市查看运营详情</div>
       </section>
 
-      <aside class="col">
-        <TechPanel title="风险构成" sub="RISK MIX">
-          <div class="risk">
-            <div class="risk-bar">
-              <span class="seg is-red" :style="{ flex: levelCounts.urgent || 0.001 }" />
-              <span class="seg is-amber" :style="{ flex: levelCounts.warn || 0.001 }" />
-              <span class="seg is-cyan" :style="{ flex: levelCounts.info || 0.001 }" />
-            </div>
-            <div class="risk-legend">
-              <span><i class="k k-red" />紧急 {{ levelCounts.urgent }}</span>
-              <span><i class="k k-amber" />警告 {{ levelCounts.warn }}</span>
-              <span><i class="k k-cyan" />提示 {{ levelCounts.info }}</span>
-            </div>
-            <p class="risk-note">当前范围 {{ scopeLabel }} · 待处理 {{ riskTotal }} 条预警</p>
+      <aside class="right-col">
+        <TechPanel title="风险构成" sub="RISK MIX" class="risk-panel">
+          <template #actions><button type="button" class="panel-more" @click="router.push('/admin/alerts')">更多 ›</button></template>
+          <div class="risk-bar">
+            <span class="is-red" :style="{ flex: levelCounts.urgent || 0.001 }" />
+            <span class="is-gold" :style="{ flex: levelCounts.warn || 0.001 }" />
+            <span class="is-cyan" :style="{ flex: levelCounts.info || 0.001 }" />
           </div>
+          <div class="risk-legend">
+            <span><i class="k-red" />高危 {{ levelCounts.urgent }}</span>
+            <span><i class="k-gold" />中危 {{ levelCounts.warn }}</span>
+            <span><i class="k-cyan" />低危 {{ levelCounts.info }}</span>
+          </div>
+          <p class="risk-note">当前 {{ scopeLabel }} · 待处理 {{ riskTotal }} 条预警</p>
         </TechPanel>
 
-        <TechPanel title="区域排行" sub="REGION RANKING" class="grow">
-          <ul class="rank">
-            <li v-for="(item, index) in ranking" :key="item.adcode" class="rank-item">
-              <span class="rank-no" :class="{ 'is-top': index === 0 }">{{ index + 1 }}</span>
-              <span class="rank-name">{{ item.name }}</span>
-              <span class="rank-bar"><i :style="{ width: `${(item.approved / rankingMax) * 100}%` }" /></span>
-              <span class="rank-val">{{ item.approved }}</span>
+        <TechPanel title="区域排行" sub="REGION RANKING" class="ranking-panel">
+          <template #actions><span class="panel-more">更多 ›</span></template>
+          <ol class="ranking">
+            <li v-for="(item, index) in ranking" :key="item.adcode">
+              <b>{{ index + 1 }}</b>
+              <span>{{ item.name }}</span>
+              <em><i :style="{ width: `${(item.approved / rankingMax) * 100}%` }" /></em>
+              <strong>{{ item.approved }}</strong>
             </li>
-            <li v-if="!ranking.length" class="empty">暂无数据</li>
-          </ul>
+            <li v-if="!ranking.length" class="feed-empty">暂无数据</li>
+          </ol>
         </TechPanel>
 
-        <TechPanel title="溶氧趋势" :badge="`${scopedCompare.length}口`" class="grow">
+        <TechPanel title="溶氧趋势" sub="DO TREND" :badge="`${scopedCompare.length}口`" class="trend-panel">
           <template #actions>
             <select v-model="trendPondId" class="trend-select" aria-label="选择趋势鱼塘">
               <option value="all">全部鱼塘</option>
@@ -517,646 +532,914 @@ onBeforeUnmount(() => {
       </aside>
     </main>
 
-    <footer class="screen-foot">
-      <span>数据每 10 秒刷新</span>
-      <span class="foot-sep">·</span>
-      <span>鱼塘时钟 {{ pondClock }}</span>
-      <span class="foot-right">AquaGuard v1.0 · 智慧水利江西省重点实验室</span>
+    <footer class="kpis">
+      <div class="kpi">
+        <span class="kpi-icon"><AppIcon name="grid" :size="22" /></span>
+        <span class="kpi-copy"><small>已接入鱼塘</small><strong>{{ kpis.approved }}<i>口</i></strong></span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-icon"><AppIcon name="plus" :size="22" /></span>
+        <span class="kpi-copy"><small>待办事件</small><strong class="gold">{{ kpis.todo }}<i>条</i></strong></span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-icon"><AppIcon name="bell" :size="22" /></span>
+        <span class="kpi-copy"><small>待处理预警</small><strong class="red">{{ kpis.warnings }}<i>条</i></strong></span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-icon"><AppIcon name="check-circle" :size="22" /></span>
+        <span class="kpi-copy"><small>增氧机运行</small><strong class="cyan">{{ kpis.running }}<i>台</i></strong></span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-icon"><AppIcon name="droplet" :size="22" /></span>
+        <span class="kpi-copy"><small>平均溶氧</small><strong>{{ kpis.avgDo }}<i>mg/L</i></strong></span>
+      </div>
     </footer>
+
+    <div class="wave wave1" />
+    <div class="wave wave2" />
   </div>
 </template>
 
 <style scoped>
 .screen {
+  --screen-cyan: #20d9f5;
+  --screen-mint: #19ddbb;
+  --screen-gold: #ffbd55;
+  --screen-red: #ff6577;
+  --screen-text: #f3fbff;
+  --screen-muted: #a8c9e2;
   position: relative;
   display: flex;
   flex-direction: column;
+  width: 100%;
   height: 100vh;
-  padding: 0 16px 10px;
-  color: #d6ecff;
-  background: #030c1a;
+  min-height: 810px;
+  padding: 0 1.25% 62px;
   overflow: hidden;
-  font-family: var(--font-sans);
+  color: var(--screen-text);
+  background: #031b36;
+  font-family: Inter, "Noto Sans SC", "Microsoft YaHei", sans-serif;
+}
+
+.screen-bg,
+.screen-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 .screen-bg {
-  position: absolute;
-  inset: 0;
+  background: url('/assets/screen/jiangxi-cloudsea.png') center 46% / cover no-repeat;
+  filter: saturate(1.08) brightness(1.04);
+}
+
+.screen-shade {
   background:
-    radial-gradient(1200px 620px at 50% 12%, rgba(20, 92, 170, 0.42), transparent 62%),
-    radial-gradient(900px 520px at 50% 100%, rgba(9, 60, 110, 0.45), transparent 70%),
-    linear-gradient(180deg, #061527 0%, #030b16 55%, #02070f 100%);
-  pointer-events: none;
-}
-
-.screen-bg::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(rgba(53, 214, 255, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(53, 214, 255, 0.05) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: radial-gradient(circle at 50% 45%, #000 35%, transparent 78%);
-}
-
-.frame-corner {
-  position: absolute;
-  width: 22px;
-  height: 22px;
-  border: 2px solid rgba(64, 190, 255, 0.75);
-  pointer-events: none;
-  z-index: 3;
-}
-
-.frame-corner.tl { top: 8px; left: 8px; border-right: 0; border-bottom: 0; }
-.frame-corner.tr { top: 8px; right: 8px; border-left: 0; border-bottom: 0; }
-.frame-corner.bl { bottom: 8px; left: 8px; border-right: 0; border-top: 0; }
-.frame-corner.br { bottom: 8px; right: 8px; border-left: 0; border-top: 0; }
-
-.map-sheen {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(58% 42% at 46% 26%, rgba(130, 230, 255, 0.22), transparent 68%),
-    linear-gradient(165deg, rgba(255, 255, 255, 0.07) 0%, transparent 38%),
-    linear-gradient(180deg, rgba(4, 16, 30, 0) 58%, rgba(3, 12, 24, 0.62) 100%);
-  mix-blend-mode: screen;
+    linear-gradient(180deg, rgba(1, 34, 72, 0.07), rgba(1, 31, 64, 0.06) 35%, rgba(1, 22, 48, 0.3) 100%),
+    radial-gradient(ellipse at 50% 46%, transparent 30%, rgba(0, 25, 55, 0.12) 85%);
 }
 
 .screen-head {
   position: relative;
   z-index: 2;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
   align-items: center;
-  height: 76px;
+  height: 84px;
   flex: none;
+  border-bottom: 1px solid rgba(113, 226, 255, 0.26);
+  background: linear-gradient(180deg, rgba(0, 77, 132, 0.25), rgba(0, 55, 104, 0.1));
 }
 
-.head-tabs {
-  display: flex;
-  gap: 6px;
-}
-
-.tab {
-  padding: 5px 14px;
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  color: rgba(160, 200, 235, 0.6);
-  border: 1px solid rgba(64, 158, 255, 0.18);
-  background: rgba(10, 38, 70, 0.5);
-}
-
-.tab.is-active {
-  color: #06182c;
-  background: linear-gradient(180deg, #8ce6ff, #2fa8ee);
-  border-color: transparent;
-  font-weight: 600;
-}
-
-.head-title {
-  text-align: center;
-}
-
-.head-title-main {
-  display: block;
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  color: #eaf7ff;
-  text-shadow: 0 0 22px rgba(53, 168, 255, 0.75);
-}
-
-.head-title-sub {
-  display: block;
-  margin-top: 2px;
-  font-size: 10px;
-  letter-spacing: 0.3em;
-  color: rgba(122, 176, 220, 0.65);
-}
-
-.head-meta {
+.brand {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 14px;
-  font-size: 12px;
-  color: rgba(170, 208, 240, 0.8);
-}
-
-.live {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border: 1px solid rgba(55, 224, 176, 0.35);
-  color: #7ef0c8;
-  background: rgba(12, 60, 52, 0.35);
-}
-
-.live i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #37e0b0;
-  box-shadow: 0 0 8px #37e0b0;
-}
-
-.live.is-off {
-  color: #ff9a90;
-  border-color: rgba(255, 107, 107, 0.4);
-  background: rgba(70, 20, 24, 0.35);
-}
-
-.live.is-off i {
-  background: #ff6b6b;
-  box-shadow: 0 0 8px #ff6b6b;
-}
-
-.clock {
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.06em;
-}
-
-.ghost-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 12px;
-  font-size: 12px;
-  color: rgba(170, 210, 245, 0.85);
-  background: rgba(12, 44, 80, 0.6);
-  border: 1px solid rgba(64, 158, 255, 0.3);
+  gap: 10px;
+  width: 218px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
-.ghost-btn:hover {
-  color: #fff;
-  border-color: rgba(53, 214, 255, 0.7);
+.brand-mark {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  box-shadow: 0 0 22px rgba(0, 201, 255, 0.46);
 }
 
-.trend-select {
-  width: 96px;
-  height: 24px;
-  padding: 0 4px;
+.brand-copy b,
+.brand-copy small {
+  display: block;
+}
+
+.brand-copy b {
+  font-size: 17px;
+  letter-spacing: 0.2px;
+}
+
+.brand-copy small {
+  margin-top: 1px;
+  color: #c1e4f5;
   font-size: 10px;
-  color: #cfeaff;
-  background: rgba(10, 42, 72, 0.9);
-  border: 1px solid rgba(53, 214, 255, 0.28);
-  border-radius: 4px;
-  outline: none;
+  letter-spacing: 1px;
 }
 
-.trend-select option {
-  color: #d6ecff;
-  background: #0a2138;
+.province {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid rgba(117, 223, 255, 0.4);
+  border-radius: 22px;
+  background: rgba(10, 91, 145, 0.4);
+  color: #eafaff;
+  font-size: 13px;
+  font-weight: 700;
 }
 
-.screen-body {
+.heading {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.heading strong {
+  display: block;
+  font-size: 25px;
+  letter-spacing: 3px;
+  text-shadow: 0 0 15px rgba(83, 223, 255, 0.85);
+}
+
+.heading small {
+  display: block;
+  margin-top: 3px;
+  color: #b8e6fa;
+  font-size: 10px;
+  letter-spacing: 2px;
+}
+
+.top-meta {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.meta-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.meta-item small {
+  color: #b8d9ea;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.meta-sun {
+  color: var(--screen-gold);
+  font-size: 21px;
+  line-height: 1;
+}
+
+.notice {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #c9f6ff;
+  cursor: pointer;
+}
+
+.notice i {
+  position: absolute;
+  top: -5px;
+  right: -8px;
+  padding: 1px 4px;
+  border-radius: 10px;
+  background: #ff5367;
+  color: #fff;
+  font-size: 9px;
+  font-style: normal;
+  line-height: 14px;
+}
+
+.user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 0 14px;
+  border: 0;
+  border-left: 1px solid rgba(123, 223, 255, 0.34);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.user-avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #77edff, #117fc5);
+  color: #06345c;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.user-copy b,
+.user-copy small {
+  display: block;
+}
+
+.user-copy b {
+  font-size: 13px;
+}
+
+.user-copy small {
+  margin-top: 1px;
+  color: #b8d9ea;
+  font-size: 10px;
+}
+
+.dashboard {
   position: relative;
   z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(300px, 25%) minmax(0, 1fr) minmax(300px, 25%);
+  gap: 14px;
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(300px, 23%) 1fr minmax(300px, 23%);
-  gap: 14px;
+  padding: 18px 0 12px;
 }
 
-.col {
+.left-col,
+.right-col {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
+  min-width: 0;
   min-height: 0;
 }
 
-.grow {
-  flex: 1;
+.todo-panel {
+  flex: 0 0 146px;
 }
 
 .apply-panel {
-  flex: none;
-  height: 236px;
-}
-
-.center {
-  gap: 8px;
-}
-
-.map-crumb {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 30px;
-  padding-left: 4px;
-  font-size: 12px;
-}
-
-.crumb {
-  padding: 2px 8px;
-  color: rgba(170, 210, 245, 0.75);
-  background: transparent;
-  border: 1px solid transparent;
-  cursor: pointer;
-  font-size: 12px;
-}
-
-.crumb.is-current {
-  color: #8ff0ff;
-  border-color: rgba(53, 214, 255, 0.45);
-  background: rgba(12, 60, 100, 0.45);
-}
-
-.crumb-sep {
-  color: rgba(120, 170, 210, 0.45);
-}
-
-.crumb-tip {
-  margin-left: auto;
-  color: rgba(140, 185, 225, 0.5);
-}
-
-.map-wrap {
-  position: relative;
   flex: 1;
-  min-height: 0;
 }
 
-.map-backdrop {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
+.alert-panel {
+  flex: 1.15;
 }
 
-.map-backdrop svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.map-tip {
-  position: fixed;
-  z-index: 30;
-  min-width: 168px;
-  padding: 10px 12px;
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(10, 42, 74, 0.96), rgba(5, 22, 40, 0.96));
-  border: 1px solid rgba(53, 214, 255, 0.45);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), inset 0 0 24px rgba(24, 120, 200, 0.25);
-  transform: translateY(-50%);
-}
-
-.map-tip::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
-  width: 2px;
-  background: linear-gradient(180deg, #35d6ff, transparent);
-}
-
-.tip-name {
-  margin: 0 0 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #eaf7ff;
-  letter-spacing: 0.04em;
-}
-
-.tip-row {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: rgba(178, 212, 240, 0.85);
-  line-height: 20px;
-}
-
-.tip-row b {
-  margin-left: auto;
-  padding-left: 14px;
-  font-size: 14px;
-  color: #8ff0ff;
-  font-variant-numeric: tabular-nums;
-}
-
-.k {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  display: inline-block;
-}
-
-.k-cyan { background: #35d6ff; }
-.k-amber { background: #ffb64d; }
-.k-red { background: #ff6b6b; }
-
-.map-foot {
+.todo-metrics {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 1px;
-  height: 68px;
-  flex: none;
-  background: linear-gradient(90deg, transparent, rgba(64, 158, 255, 0.25), transparent);
-  border-top: 1px solid rgba(64, 158, 255, 0.2);
-  border-bottom: 1px solid rgba(64, 158, 255, 0.12);
+  grid-template-columns: repeat(3, 1fr);
+  height: 100%;
 }
 
-.foot-cell {
+.todo-metric {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  background: rgba(6, 26, 48, 0.6);
-}
-
-.foot-label {
-  font-size: 11px;
-  color: rgba(140, 185, 225, 0.65);
-  letter-spacing: 0.04em;
-}
-
-.foot-value {
-  font-size: 22px;
-  font-weight: 700;
-  color: #eaf7ff;
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 0 14px rgba(53, 214, 255, 0.4);
-}
-
-.foot-value em {
-  margin-left: 3px;
-  font-size: 11px;
-  font-style: normal;
-  font-weight: 400;
-  color: rgba(150, 195, 230, 0.7);
-}
-
-.foot-value.is-amber { color: #ffc36b; text-shadow: 0 0 14px rgba(255, 179, 71, 0.35); }
-.foot-value.is-red { color: #ff9188; text-shadow: 0 0 14px rgba(255, 107, 107, 0.35); }
-.foot-value.is-green { color: #7ef0c8; text-shadow: 0 0 14px rgba(55, 224, 176, 0.35); }
-
-.todo-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-
-.todo-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 10px 8px;
-  text-align: left;
-  background: rgba(9, 36, 64, 0.7);
-  border: 1px solid rgba(64, 158, 255, 0.2);
+  gap: 5px;
+  border: 0;
+  border-right: 1px solid rgba(125, 231, 255, 0.17);
+  background: transparent;
+  color: inherit;
   cursor: pointer;
-  transition: border-color 0.18s, transform 0.18s;
 }
 
-.todo-card:hover {
-  transform: translateY(-2px);
-  border-color: rgba(53, 214, 255, 0.6);
+.todo-metric:last-child {
+  border-right: 0;
 }
 
-.todo-mark {
-  position: absolute;
-  right: 8px;
-  top: 6px;
-  font-size: 11px;
-  color: rgba(120, 170, 210, 0.35);
-}
-
-.todo-num {
-  font-size: 26px;
-  font-weight: 700;
+.todo-metric strong {
+  font-size: 32px;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 
-.todo-label {
-  font-size: 11px;
-  color: rgba(160, 200, 235, 0.7);
+.todo-metric span {
+  color: #d5f0ff;
+  font-size: 13px;
 }
 
-.todo-label em {
-  margin-left: 2px;
-  font-style: normal;
-  font-size: 10px;
-  opacity: 0.7;
-}
-
-.tone-cyan .todo-num { color: #8ff0ff; text-shadow: 0 0 16px rgba(53, 214, 255, 0.45); }
-.tone-amber .todo-num { color: #ffc36b; text-shadow: 0 0 16px rgba(255, 179, 71, 0.4); }
-.tone-red .todo-num { color: #ff9188; text-shadow: 0 0 16px rgba(255, 107, 107, 0.4); }
+.todo-metric[data-tone='cyan'] strong { color: var(--screen-cyan); }
+.todo-metric[data-tone='amber'] strong { color: var(--screen-gold); }
+.todo-metric[data-tone='red'] strong { color: var(--screen-red); }
 
 .feed {
-  margin: 0;
-  padding: 0;
   list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  margin: 0;
+  padding: 2px 14px;
 }
 
-.feed-item {
+.feed li {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 6px;
-  border-bottom: 1px dashed rgba(64, 158, 255, 0.14);
+  gap: 9px;
+  min-height: 58px;
+  padding: 9px 2px;
+  border-bottom: 1px solid rgba(125, 231, 255, 0.13);
 }
 
-.feed-item:last-child {
+.feed li:last-child {
   border-bottom: 0;
 }
 
-.feed-main {
+.feed-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--screen-cyan);
+  box-shadow: 0 0 10px var(--screen-cyan);
+}
+
+.feed-dot.is-cyan { background: var(--screen-cyan); box-shadow: 0 0 10px var(--screen-cyan); }
+.feed-dot.is-gold { background: var(--screen-gold); box-shadow: 0 0 10px var(--screen-gold); }
+.feed-dot.is-red { background: var(--screen-red); box-shadow: 0 0 10px var(--screen-red); }
+
+.feed-copy {
   flex: 1;
   min-width: 0;
 }
 
-.feed-title {
-  margin: 0;
-  font-size: 13px;
-  color: #dcefff;
-  white-space: nowrap;
+.feed-copy b,
+.feed-copy small {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.feed-sub {
-  margin: 2px 0 0;
-  font-size: 11px;
-  color: rgba(140, 185, 225, 0.6);
+.feed-copy b {
+  color: #f4fcff;
+  font-size: 13.5px;
+  font-weight: 600;
 }
 
-.feed-time {
+.feed-copy small {
+  margin-top: 3px;
+  color: #badcee;
+  font-size: 11.5px;
+}
+
+.feed time {
   flex: none;
+  color: #c6e2f1;
   font-size: 11px;
-  color: rgba(140, 185, 225, 0.55);
-  font-variant-numeric: tabular-nums;
 }
 
-.dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex: none;
-}
-
-.dot.is-cyan { background: #35d6ff; box-shadow: 0 0 8px #35d6ff; }
-.dot.is-amber { background: #ffb64d; box-shadow: 0 0 8px #ffb64d; }
-.dot.is-red { background: #ff6b6b; box-shadow: 0 0 8px #ff6b6b; }
-
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+.feed-empty {
   justify-content: center;
-  gap: 8px;
-  padding: 28px 0;
-  text-align: center;
+  color: #9dc4dc;
   font-size: 12px;
-  color: rgba(140, 185, 225, 0.5);
-  list-style: none;
 }
 
-.empty :deep(svg) {
-  opacity: 0.45;
+.map-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
-.risk {
+.map-tools {
+  position: absolute;
+  top: 12px;
+  left: 5%;
+  z-index: 3;
   display: flex;
-  flex-direction: column;
+  gap: 6px;
+}
+
+.map-tools button {
+  padding: 8px 15px;
+  border: 1px solid rgba(120, 231, 255, 0.27);
+  border-radius: 20px;
+  background: rgba(6, 62, 109, 0.62);
+  color: #dff8ff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.map-tools button.active {
+  background: #08bde4;
+  box-shadow: 0 0 16px rgba(0, 200, 255, 0.6);
+  color: #fff;
+}
+
+.map-aura {
+  position: absolute;
+  top: 16%;
+  left: 10%;
+  width: 80%;
+  height: 70%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0, 205, 255, 0.22), rgba(0, 110, 190, 0.08) 48%, transparent 72%);
+  filter: blur(15px);
+  pointer-events: none;
+}
+
+.map-stage :deep(.screen-map) {
+  position: absolute;
+  inset: 26px 0 8px;
+}
+
+.map-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 55%, transparent 42%, rgba(0, 20, 45, 0.12) 100%);
+}
+
+.map-relief {
+  position: absolute;
+  inset: 12% 18%;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 34% 22%, rgba(190, 255, 211, 0.2), transparent 34%),
+    radial-gradient(ellipse at 64% 35%, rgba(90, 255, 192, 0.14), transparent 32%),
+    radial-gradient(ellipse at 48% 84%, rgba(0, 28, 43, 0.2), transparent 58%);
+  mix-blend-mode: soft-light;
+  filter: blur(9px);
+}
+
+.map-tip {
+  position: fixed;
+  z-index: 20;
+  min-width: 150px;
+  padding: 10px 12px;
+  border: 1px solid rgba(64, 234, 255, 0.65);
+  border-radius: 10px;
+  background: rgba(2, 39, 72, 0.94);
+  box-shadow: 0 0 22px rgba(0, 207, 255, 0.25);
+  pointer-events: none;
+}
+
+.map-tip b,
+.map-tip span {
+  display: block;
+}
+
+.map-tip b {
+  margin-bottom: 6px;
+  font-size: 15px;
+}
+
+.map-tip span {
+  color: #b8ddec;
+  font-size: 11px;
+  line-height: 1.8;
+}
+
+.map-tip i {
+  float: right;
+  margin-left: 18px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.k-cyan { color: var(--screen-cyan); }
+.k-gold { color: var(--screen-gold); }
+.k-red { color: var(--screen-red); }
+
+.city-card {
+  position: absolute;
+  z-index: 8;
+  top: 33%;
+  left: 52%;
+  width: 205px;
+  padding: 13px 14px 12px;
+  border: 1px solid #40eaff;
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(0, 69, 112, 0.97), rgba(0, 35, 75, 0.97));
+  box-shadow: 0 0 25px rgba(0, 207, 255, 0.47), inset 0 0 20px rgba(0, 169, 219, 0.13);
+}
+
+.city-close {
+  position: absolute;
+  top: 5px;
+  right: 7px;
+  border: 0;
+  background: transparent;
+  color: #bdefff;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.city-title {
+  margin-bottom: 13px;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.city-title span {
+  margin-left: 7px;
+  color: #62efff;
+}
+
+.city-metric {
+  display: flex;
+  align-items: center;
   gap: 8px;
+  margin: 9px 0;
+  color: #d7f3ff;
+  font-size: 12px;
+}
+
+.city-metric i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--screen-cyan);
+  box-shadow: 0 0 8px var(--screen-cyan);
+}
+
+.city-metric i.mint { background: #9bffcb; box-shadow: 0 0 8px #9bffcb; }
+.city-metric i.coral { background: #ff7484; box-shadow: 0 0 8px #ff7484; }
+
+.city-metric b {
+  margin-left: auto;
+  color: #fff;
+  font-size: 15px;
+}
+
+.city-detail {
+  width: 100%;
+  margin-top: 6px;
+  padding: 7px;
+  border: 1px solid rgba(92, 236, 255, 0.4);
+  border-radius: 18px;
+  background: rgba(11, 131, 183, 0.67);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.map-foot {
+  position: absolute;
+  right: 7%;
+  bottom: 4px;
+  left: 7%;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  color: #c6eafa;
+  font-size: 10px;
+}
+
+.map-foot small {
+  margin-left: auto;
+  color: #87cce9;
+  letter-spacing: 1px;
+}
+
+.map-hint {
+  position: absolute;
+  right: 6%;
+  bottom: 28px;
+  color: #c8eef9;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.right-col .risk-panel {
+  flex: 0 0 137px;
+}
+
+.right-col .ranking-panel {
+  flex: 0 0 220px;
+}
+
+.right-col .trend-panel {
+  flex: 1;
+}
+
+.panel-more {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #8beeff;
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
 }
 
 .risk-bar {
   display: flex;
   height: 10px;
-  gap: 2px;
-  background: rgba(10, 40, 70, 0.7);
+  margin: 14px 15px 8px;
   overflow: hidden;
+  border-radius: 9px;
+  background: #0a3358;
 }
 
-.seg {
-  display: block;
-  height: 100%;
+.risk-bar span {
+  min-width: 2px;
 }
 
-.seg.is-red { background: linear-gradient(90deg, #ff6b6b, #ff9188); }
-.seg.is-amber { background: linear-gradient(90deg, #ffb64d, #ffd08a); }
-.seg.is-cyan { background: linear-gradient(90deg, #35a8ee, #8ff0ff); }
+.risk-bar .is-red { background: var(--screen-red); }
+.risk-bar .is-gold { background: var(--screen-gold); }
+.risk-bar .is-cyan { background: var(--screen-cyan); }
 
 .risk-legend {
   display: flex;
-  gap: 14px;
-  font-size: 11px;
-  color: rgba(170, 208, 240, 0.8);
+  justify-content: space-around;
+  padding: 0 10px;
+  color: #d9f0fb;
+  font-size: 12px;
 }
 
 .risk-legend span {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
+
+.risk-legend i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.risk-legend span:nth-child(1) { color: #ff7788; }
+.risk-legend span:nth-child(2) { color: #ffc15e; }
+.risk-legend span:nth-child(3) { color: #54e9ff; }
 
 .risk-note {
-  margin: 0;
-  font-size: 11px;
-  color: rgba(140, 185, 225, 0.55);
-}
-
-.rank {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.rank-item {
-  display: grid;
-  grid-template-columns: 18px 62px 1fr 30px;
-  align-items: center;
-  gap: 8px;
+  margin: 9px 15px;
+  color: #c7e4f2;
   font-size: 12px;
 }
 
-.rank-no {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  font-size: 10px;
-  color: rgba(160, 200, 235, 0.7);
-  border: 1px solid rgba(64, 158, 255, 0.3);
+.ranking {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 8px 15px;
+  list-style: none;
 }
 
-.rank-no.is-top {
-  color: #06182c;
-  background: linear-gradient(180deg, #8ff0ff, #35b6ff);
-  border-color: transparent;
+.ranking li {
+  display: grid;
+  grid-template-columns: 18px 58px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 9px;
+  height: 34px;
+  font-size: 13.5px;
+}
+
+.ranking li > b {
+  color: #7ee9ff;
   font-weight: 700;
 }
 
-.rank-name {
-  color: rgba(210, 235, 255, 0.9);
+.ranking li > span {
+  color: #f0fbff;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.rank-bar {
+.ranking li > em {
   display: block;
-  height: 5px;
-  background: rgba(10, 40, 70, 0.85);
+  height: 8px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #06446f;
 }
 
-.rank-bar i {
+.ranking li > em i {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, rgba(53, 168, 238, 0.5), #8ff0ff);
-  box-shadow: 0 0 8px rgba(53, 214, 255, 0.5);
+  border-radius: inherit;
+  background: linear-gradient(90deg, #04a7e8, #56f5ff);
+  box-shadow: 0 0 9px #00cfff;
 }
 
-.rank-val {
+.ranking li > strong {
+  color: #a8f8ff;
+  font-size: 13.5px;
   text-align: right;
-  color: #8ff0ff;
+}
+
+.trend-select {
+  max-width: 104px;
+  padding: 3px 5px;
+  border: 1px solid rgba(91, 214, 255, 0.35);
+  border-radius: 5px;
+  outline: none;
+  background: rgba(4, 39, 72, 0.85);
+  color: #c9f3ff;
+  font-family: inherit;
+  font-size: 10px;
+}
+
+.kpis {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  height: 104px;
+  flex: none;
+  margin: 0;
+  border: 1px solid rgba(72, 223, 255, 0.47);
+  border-radius: 14px;
+  background: linear-gradient(100deg, rgba(0, 79, 133, 0.83), rgba(0, 48, 98, 0.83));
+  box-shadow: 0 0 28px rgba(0, 189, 245, 0.2), inset 0 1px 0 rgba(197, 250, 255, 0.2);
+  backdrop-filter: blur(14px);
+}
+
+.kpi {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+}
+
+.kpi:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 22%;
+  right: 0;
+  width: 1px;
+  height: 56%;
+  background: rgba(120, 233, 255, 0.27);
+}
+
+.kpi-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid rgba(84, 234, 255, 0.4);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(24, 217, 238, 0.47), rgba(0, 133, 201, 0.33));
+  color: #61f3ff;
+  box-shadow: 0 0 17px rgba(0, 207, 255, 0.33);
+}
+
+.kpi-copy small,
+.kpi-copy strong {
+  display: block;
+}
+
+.kpi-copy small {
+  color: #e0f7ff;
+  font-size: 13px;
+}
+
+.kpi-copy strong {
+  margin-top: 2px;
+  font-size: 27px;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
 
-.screen-foot {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 22px;
-  padding: 0 4px;
+.kpi-copy strong i {
+  margin-left: 2px;
   font-size: 11px;
-  color: rgba(120, 165, 205, 0.55);
-  flex: none;
+  font-style: normal;
+  font-weight: 400;
 }
 
-.foot-sep {
-  opacity: 0.5;
+.kpi-copy .gold { color: var(--screen-gold); }
+.kpi-copy .red { color: var(--screen-red); }
+.kpi-copy .cyan { color: var(--screen-cyan); }
+
+.wave {
+  position: absolute;
+  z-index: 3;
+  bottom: -35px;
+  left: -5%;
+  width: 110%;
+  height: 80px;
+  border-radius: 50% 50% 0 0;
+  pointer-events: none;
 }
 
-.foot-right {
-  margin-left: auto;
+.wave1 {
+  border-top: 3px solid #27dffb;
+  box-shadow: 0 -8px 24px rgba(0, 191, 255, 0.47);
+  transform: rotate(-1.5deg);
+}
+
+.wave2 {
+  bottom: -50px;
+  border-top: 2px solid #8cf7ff;
+  opacity: 0.6;
+  transform: rotate(1.5deg);
 }
 
 @media (max-width: 1500px) {
-  .head-title-main { font-size: 22px; }
-  .foot-value { font-size: 19px; }
+  .screen {
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .dashboard {
+    grid-template-columns: minmax(250px, 25%) minmax(0, 1fr) minmax(250px, 25%);
+    gap: 9px;
+    padding-top: 10px;
+  }
+
+  .heading strong { font-size: 20px; }
+  .top-meta { gap: 9px; }
+  .brand { width: 190px; }
+  .left-col,
+  .right-col { gap: 10px; }
+  .todo-panel { flex-basis: 132px; }
+  .feed li { min-height: 48px; padding: 6px 2px; }
+  .feed-copy b { font-size: 13px; }
+  .feed-copy small { margin-top: 2px; font-size: 11px; }
+}
+
+@media (max-width: 1100px) {
+  .screen {
+    height: auto;
+    min-height: 100vh;
+    overflow: auto;
+    padding: 0 12px 30px;
+  }
+
+  .screen-head {
+    height: auto;
+    min-height: 72px;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 0;
+  }
+
+  .brand { width: auto; }
+  .heading {
+    position: static;
+    order: 3;
+    width: 100%;
+    transform: none;
+  }
+  .heading strong { font-size: 18px; }
+  .heading small { font-size: 8px; }
+  .top-meta { gap: 8px; }
+  .weather { display: none; }
+
+  .dashboard {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding-top: 12px;
+  }
+
+  .map-stage {
+    min-height: 620px;
+    order: -1;
+  }
+
+  .left-col,
+  .right-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .alert-panel,
+  .trend-panel {
+    grid-column: span 2;
+  }
+
+  .kpis {
+    grid-template-columns: repeat(2, 1fr);
+    height: auto;
+    padding: 12px 0;
+  }
+
+  .kpi { min-height: 70px; }
+  .kpi::after { display: none; }
 }
 </style>
