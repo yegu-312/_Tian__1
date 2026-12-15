@@ -473,12 +473,22 @@ export interface AgentChatMessage {
   content: string
 }
 
+/** 与后端 AgentPendingActionVO 对齐：写操作需用户确认后才执行 */
 export interface AgentPendingAction {
-  actionId: string
+  id: string
   tool: string
-  summary: string
-  arguments: Record<string, unknown>
+  title: string
+  description: string
+  expiresAt: string
 }
+
+/** 智能体 SSE 事件，事件名与后端 AgentEventWriter 一致 */
+export type AgentEvent =
+  | { event: 'text'; data: { text: string } }
+  | { event: 'tool'; data: { name: string; label: string; status: 'start' | 'done'; ok?: boolean; summary?: string } }
+  | { event: 'pending_action'; data: AgentPendingAction }
+  | { event: 'done'; data: { reason: string } }
+  | { event: 'error'; data: { message: string } }
 
 
 /* ------------------------------------------------------------------ 实名 */
@@ -602,4 +612,78 @@ export interface VisionStreamStatus {
   updatedAt: number
   model: string
   elapsedMs: number
+}
+
+/* ---------- 智能调度（与后端 SmartScheduleVO / PredictionEvaluator.Report 对齐） ---------- */
+
+export interface ScheduleSlot {
+  time: string
+  priceType: 'peak' | 'flat' | 'valley'
+  price: number
+  baselineDo: number
+  baselineOn: boolean
+  smartDo: number
+  smartOn: boolean
+}
+
+export interface ScheduleSummary {
+  energyKwh: number
+  cost: number
+  runMinutes: number
+  minDo: number
+  minutesBelowFloor: number
+  switches: number
+  peakKwh: number
+  valleyKwh: number
+}
+
+export interface SmartSchedule {
+  pondId: number
+  pondName: string
+  /** current = 当前鱼塘参数；summer = 夏季高温高密度情景推演（非实测） */
+  scenario: 'current' | 'summer'
+  /** 本次模拟的耗氧放大倍数：current 为 1，summer 为 1.5 */
+  consumeFactor: number
+  startTime: string
+  horizonMinutes: number
+  sampleMinutes: number
+  powerKw: number
+  gear: number
+  safetyFloor: number
+  guardLine: number
+  /** 相对固定阈值策略节省的电费比例，0.25 = 25% */
+  savingRatio: number
+  /** 电价感知方案不占优时回退为固定阈值方案，此时节省比例为 0 */
+  fallback: boolean
+  baseline: ScheduleSummary
+  smart: ScheduleSummary
+  slots: ScheduleSlot[]
+  /** 负荷敏感性：耗氧放大不同倍数时的节省比例 */
+  sensitivity: ScheduleSensitivity[]
+}
+
+export interface ScheduleSensitivity {
+  consumeFactor: number
+  savingRatio: number
+  baselineRunMinutes: number
+  smartRunMinutes: number
+  /** 两种策略都未跌破安全底线 */
+  safe: boolean
+  fallback: boolean
+}
+
+export interface HorizonScore {
+  horizonMinutes: number
+  samples: number
+  mae: number
+  rmse: number
+  /** 百分比数值，3.2 = 3.2% */
+  mape: number
+  persistenceMae: number
+}
+
+export interface PredictionReport {
+  scores: HorizonScore[]
+  seriesHorizon: number
+  series: { time: string; actual: number; predicted: number }[]
 }

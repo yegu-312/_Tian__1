@@ -141,7 +141,7 @@ public class ElectricityCostServiceImpl implements ElectricityCostService {
         return ids.get(0);
     }
 
-    private static List<BigDecimal> toHourlyPrices(ElectricityVO priceConfig) {
+    static List<BigDecimal> toHourlyPrices(ElectricityVO priceConfig) {
         List<BigDecimal> prices = new ArrayList<>(Collections.nCopies(HOURS_PER_DAY, (BigDecimal) null));
         if (priceConfig == null || priceConfig.getHourlyPrices() == null) {
             return prices;
@@ -153,7 +153,7 @@ public class ElectricityCostServiceImpl implements ElectricityCostService {
         return prices;
     }
 
-    private static List<String> toHourlyTypes(ElectricityVO priceConfig) {
+    static List<String> toHourlyTypes(ElectricityVO priceConfig) {
         List<String> types = new ArrayList<>(Collections.nCopies(HOURS_PER_DAY, "flat"));
         if (priceConfig == null || priceConfig.getPeriods() == null) {
             return types;

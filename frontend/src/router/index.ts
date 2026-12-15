@@ -65,6 +65,12 @@ const routes: RouteRecordRaw[] = [
         meta: { needsPond: true, title: '电价管理', sub: '峰平谷时段必须完整覆盖 0 - 24 点' },
       },
       {
+        path: 'smart',
+        name: 'smart',
+        component: () => import('@/views/app/SmartView.vue'),
+        meta: { needsPond: true, title: '数字孪生与智能调度', sub: '三维鱼塘孪生、电价感知增氧调度与预测精度评估' },
+      },
+      {
         path: 'ponds',
         name: 'ponds',
         component: () => import('@/views/app/PondsView.vue'),

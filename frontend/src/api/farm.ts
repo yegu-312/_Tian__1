@@ -20,8 +20,10 @@ import type {
   PricePeriod,
   Realtime,
   RealtimeQuery,
+  PredictionReport,
   SettingPayload,
   SimSetting,
+  SmartSchedule,
 } from './types'
 
 export const pondApi = {
@@ -132,4 +134,11 @@ export const applyApi = {
   latest: (pondId: number) =>
     http.get<PondApply | null>('/pond-applies/latest', { params: { pondId } }),
   mine: () => http.get<PondApply[]>('/pond-applies/mine'),
+}
+
+/** 智能调度：电价感知调度对比与溶氧预测精度回测（只读） */
+export const smartApi = {
+  schedule: (pondId: number, scenario: SmartSchedule['scenario']) =>
+    http.get<SmartSchedule>('/smart/schedule', { params: { pondId, scenario } }),
+  accuracy: (pondId: number) => http.get<PredictionReport>('/smart/accuracy', { params: { pondId } }),
 }

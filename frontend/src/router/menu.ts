@@ -29,6 +29,7 @@ export const farmMenu: MenuGroup[] = [
       { path: '/aerator', label: '增氧策略', icon: 'fan' },
       { path: '/clock', label: '鱼塘时钟', icon: 'clock' },
       { path: '/electricity', label: '电价管理', icon: 'bolt' },
+      { path: '/smart', label: '孪生与调度', icon: 'monitor' },
     ],
   },
   {
