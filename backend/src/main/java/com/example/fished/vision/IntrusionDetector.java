@@ -86,7 +86,7 @@ public class IntrusionDetector {
                 List<DetectionBox> kept = nms(detections);
                 long elapsed = (System.nanoTime() - started) / 1_000_000;
                 return new IntrusionResult(!kept.isEmpty(), kept.size(), kept,
-                        image.getWidth(), image.getHeight(), elapsed, MODEL_NAME);
+                        image.getWidth(), image.getHeight(), elapsed, MODEL_NAME, "none");
             }
         } catch (BusinessException e) {
             throw e;

@@ -75,6 +75,14 @@ const insights: Record<string, AlertInsight> = {
     impact: '氨氮偏高会损伤鱼虾鳃组织，降低摄食和抗病能力。',
     actions: ['适量换水', '开启增氧机促进氨氮转化', '减少投喂并复测氨氮'],
   },
+  camera_person_detected: {
+    metric: 'other',
+    metricLabel: '摄像头识别',
+    icon: 'camera',
+    rule: '连续抓拍均检测到人员',
+    impact: '摄像头检测到人员，系统无法仅凭画面确认其身份或意图。',
+    actions: ['查看摄像头实时画面核实人员身份', '联系现场人员确认情况'],
+  },
   intrusion: {
     metric: 'other',
     metricLabel: '人员闯入',

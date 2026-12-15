@@ -583,6 +583,7 @@ export interface IntrusionResult {
   imageHeight: number
   elapsedMs: number
   model: string
+  alertState: 'none' | 'confirming' | 'raised' | 'cooldown'
 }
 
 export interface VisionStreamStatus {

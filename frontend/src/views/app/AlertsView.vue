@@ -58,6 +58,7 @@ const typeGroups = [
     { value: 'ammonia_high', label: '氨氮·偏高' },
   ]},
   { label: '安全', children: [
+    { value: 'camera_person_detected', label: '摄像头·发现人员待核实' },
     { value: 'intrusion', label: '人员·非工作人员闯入' },
     { value: 'drowning_risk', label: '水域·溺水风险' },
   ]},

@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { useRealtimeStore } from '@/stores/realtime'
 import { usePondStore } from '@/stores/pond'
 import { useAuthStore } from '@/stores/auth'
+import { useUiStore } from '@/stores/ui'
 import { alertApi, electricityApi } from '@/api/farm'
 import type { Alert, ElectricityCost, Realtime } from '@/api/types'
 import { clockTime, doLevel, num } from '@/utils/format'
@@ -21,6 +22,7 @@ const router = useRouter()
 const realtime = useRealtimeStore()
 const pondStore = usePondStore()
 const auth = useAuthStore()
+const ui = useUiStore()
 
 const { data: live } = storeToRefs(realtime)
 const { activeId, activePond, hasActivePonds } = storeToRefs(pondStore)
@@ -116,16 +118,27 @@ const chartData = computed<Realtime | null>(() => {
   }
 })
 
-async function loadSide() {
-  const [alertPage, costData] = await Promise.all([
-    alertApi.list({ size: 3 }),
-    electricityApi.cost(pondStore.activeId ?? undefined),
-  ])
-  alerts.value = alertPage.records
-  cost.value = costData
+async function loadRecentAlerts() {
+  try {
+    alerts.value = (await alertApi.list({ size: 3 })).records
+  } catch (e) {
+    ui.error('最新告警刷新失败：' + (e as Error).message)
+  }
 }
 
-onMounted(loadSide)
+function onAlertRaised() {
+  void loadRecentAlerts()
+  void ui.loadPendingAlerts()
+}
+
+onMounted(async () => {
+  void loadRecentAlerts()
+  try {
+    cost.value = await electricityApi.cost(pondStore.activeId ?? undefined)
+  } catch (e) {
+    ui.error((e as Error).message)
+  }
+})
 </script>
 
 <template>
@@ -180,7 +193,7 @@ onMounted(loadSide)
       <div v-if="videoOpen" class="vision-modal" @click.self="videoOpen = false">
         <div class="vision-dialog">
           <button type="button" class="vision-close" aria-label="关闭" @click="videoOpen = false">×</button>
-          <IntrusionMonitor :pond-id="pondStore.activeId ?? undefined" />
+          <IntrusionMonitor :pond-id="pondStore.activeId ?? undefined" @alert-raised="onAlertRaised" />
         </div>
       </div>
     </Teleport>

@@ -23,22 +23,27 @@ public class VisionController {
 
     private final IntrusionDetector detector;
     private final VisionStreamService streamService;
+    private final VisionAlertService alertService;
     private final PondAccessService pondAccessService;
-
     public VisionController(IntrusionDetector detector, VisionStreamService streamService,
-                            PondAccessService pondAccessService) {
+                            VisionAlertService alertService, PondAccessService pondAccessService) {
         this.detector = detector;
         this.streamService = streamService;
+        this.alertService = alertService;
         this.pondAccessService = pondAccessService;
     }
 
-    /** 上传一张抓拍图，返回人员检测框；pondId 用于校验养殖户只能识别自己的塘。 */
+    /** 单张图片仅返回识别结果。摄像头连续抓拍需携带本次监测会话并参与站内告警判定。 */
     @PostMapping("/detect")
     public Result<IntrusionResult> detect(
             @RequestPart("file") MultipartFile file,
-            @RequestParam(required = false) Long pondId) throws IOException {
+            @RequestParam(required = false) Long pondId,
+            @RequestParam(required = false) String cameraSessionId) throws IOException {
         if (pondId != null) {
             pondAccessService.requireVisible(pondId);
+            if (cameraSessionId != null && !alertService.isActiveSession(pondId, cameraSessionId)) {
+                throw new BusinessException("摄像头监测会话已失效，请重新连接摄像头");
+            }
         }
         if (file == null || file.isEmpty()) {
             throw new BusinessException("请先选择一张抓拍图片");
@@ -47,7 +52,29 @@ public class VisionController {
         if (image == null) {
             throw new BusinessException("无法读取图片，请上传 JPG/PNG 格式的抓拍图");
         }
-        return Result.success(detector.detect(image));
+        IntrusionResult result = detector.detect(image);
+        String alertState = pondId == null
+                ? "none"
+                : cameraSessionId == null
+                    ? "none"
+                    : alertService.cameraPersonDetected(pondId, cameraSessionId, result.personCount());
+        return Result.success(new IntrusionResult(
+                result.intrusion(), result.personCount(), result.detections(),
+                result.imageWidth(), result.imageHeight(), result.elapsedMs(), result.model(), alertState));
+    }
+
+    @PostMapping("/camera/session")
+    public Result<String> startCameraSession(@RequestParam Long pondId) {
+        pondAccessService.requireVisible(pondId);
+        String sessionId = alertService.startCameraSession(pondId);
+        return Result.success(sessionId);
+    }
+
+    @PostMapping("/camera/reset")
+    public Result<Void> resetCameraDetections(@RequestParam Long pondId, @RequestParam String sessionId) {
+        pondAccessService.requireVisible(pondId);
+        alertService.resetCameraDetections(pondId, sessionId);
+        return Result.success();
     }
 
     @PostMapping("/stream/start")

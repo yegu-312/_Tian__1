@@ -9,6 +9,7 @@ public record IntrusionResult(
         int imageWidth,
         int imageHeight,
         long elapsedMs,
-        String model
+        String model,
+        String alertState
 ) {
 }

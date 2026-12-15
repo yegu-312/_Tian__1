@@ -72,7 +72,7 @@ public class AlertServiceImpl extends ServiceImpl<AlertMapper, Alert>implements 
                 .eq(StringUtils.hasText(dto.getStatus()),Alert::getStatus,dto.getStatus())
                 .in(StringUtils.hasText(dto.getAlertType()), Alert::getAlertType,
                         splitTypes(dto.getAlertType()))
-                .orderByDesc(Alert::getPondTime)
+                .orderByDesc(Alert::getCreateTime)
                 .orderByDesc(Alert::getId);
 
         Page<Alert> page = page(new Page<>(dto.getPage(), dto.getSize()), wrapper);

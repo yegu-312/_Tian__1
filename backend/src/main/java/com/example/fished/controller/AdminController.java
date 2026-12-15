@@ -338,7 +338,7 @@ public class AdminController {
                 }
             });
         }
-        wrapper.orderByDesc(Alert::getPondTime).orderByDesc(Alert::getId);
+        wrapper.orderByDesc(Alert::getCreateTime).orderByDesc(Alert::getId);
 
         Page<Alert> p = alertMapper.selectPage(new Page<>(page, size), wrapper);
         List<AlertVO> vos = p.getRecords().stream().map(AlertVO::from).toList();
@@ -397,7 +397,8 @@ public class AdminController {
 
         List<Alert> alerts = alertMapper.selectList(new LambdaQueryWrapper<Alert>()
                 .eq(Alert::getPondId, id)
-                .orderByDesc(Alert::getPondTime)
+                .orderByDesc(Alert::getCreateTime)
+                .orderByDesc(Alert::getId)
                 .last("LIMIT 8"));
         detail.put("alerts", alerts.stream().map(AlertVO::from).toList());
         return Result.success(detail);

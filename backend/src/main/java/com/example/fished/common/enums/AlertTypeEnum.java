@@ -14,6 +14,7 @@ public enum AlertTypeEnum {
     PH_TOO_HIGH("ph_too_high","pH 高于适宜上限"),
     PH_TOO_LOW("ph_too_low","pH 低于适宜下限"),
     AMMONIA_HIGH("ammonia_high","氨氮偏高"),
+    CAMERA_PERSON_DETECTED("camera_person_detected", "摄像头检测到人员"),
     INTRUSION("intrusion","人员闯入"),
     DROWNING_RISK("drowning_risk","溺水风险");
 
