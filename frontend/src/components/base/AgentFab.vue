@@ -5,12 +5,23 @@
  */
 import { nextTick, onMounted, ref } from 'vue'
 import { usePondStore } from '@/stores/pond'
-import { agentApi } from '@/api'
+import { agentApi, type AgentEvent, type AgentPendingAction } from '@/api'
 import AppIcon from '@/components/base/AppIcon.vue'
+
+interface ToolStep {
+  label: string
+  done: boolean
+  ok: boolean
+  summary: string
+}
 
 interface Msg {
   role: 'user' | 'assistant'
   content: string
+  tools?: ToolStep[]
+  /** 写操作需要用户确认；resolved 后按钮消失 */
+  action?: AgentPendingAction & { state: 'pending' | 'running' | 'confirmed' | 'rejected' }
+  error?: boolean
 }
 
 const pondStore = usePondStore()
@@ -60,21 +71,74 @@ async function send() {
   input.value = ''
   push({ role: 'user', content: text })
 
+  await runStream((onEvent) => agentApi.chat(text, pondStore.activeId ?? null, onEvent))
+}
+
+/** 开一条助手消息，把 SSE 事件写进去。必须改数组里的响应式代理，流式文字才会逐字刷新 */
+async function runStream(start: (onEvent: (event: AgentEvent) => void) => Promise<void>) {
   sending.value = true
-  const assistant: Msg = { role: 'assistant', content: '' }
-  push(assistant)
+  push({ role: 'assistant', content: '', tools: [] })
+  const assistant = messages.value[messages.value.length - 1]
 
   try {
-    await agentApi.chat(text, pondStore.activeId ?? null, (delta) => {
-      assistant.content += delta
-      scrollToBottom()
-    })
-    if (!assistant.content) assistant.content = '（无回复）'
+    await start((event) => applyEvent(assistant, event))
+    if (!assistant.content && !assistant.action && !assistant.error) assistant.content = '（无回复）'
   } catch (e) {
-    assistant.content = (e as Error).message
+    assistant.error = true
+    assistant.content = e instanceof Error ? e.message : String(e)
   } finally {
     sending.value = false
     scrollToBottom()
+  }
+}
+
+function applyEvent(msg: Msg, event: AgentEvent) {
+  switch (event.event) {
+    case 'text':
+      msg.content += event.data.text
+      break
+    case 'tool': {
+      const tools = (msg.tools ??= [])
+      const { label, status, ok, summary } = event.data
+      if (status === 'start') {
+        tools.push({ label, done: false, ok: true, summary: '' })
+        break
+      }
+      const step = tools.find((t) => t.label === label && !t.done)
+      const result = { label, done: true, ok: ok ?? true, summary: summary ?? '' }
+      if (step) Object.assign(step, result)
+      else tools.push(result)
+      break
+    }
+    case 'pending_action':
+      msg.action = { ...event.data, state: 'pending' }
+      break
+    case 'error':
+      msg.error = true
+      msg.content += (msg.content ? '\n' : '') + event.data.message
+      break
+    case 'done':
+      break
+  }
+  scrollToBottom()
+}
+
+async function confirmAction(msg: Msg) {
+  const action = msg.action!
+  action.state = 'running'
+  await runStream((onEvent) => agentApi.confirm(action.id, onEvent))
+  action.state = 'confirmed'
+}
+
+async function rejectAction(msg: Msg) {
+  const action = msg.action!
+  action.state = 'running'
+  try {
+    await agentApi.reject(action.id)
+    action.state = 'rejected'
+  } catch (e) {
+    action.state = 'pending'
+    push({ role: 'assistant', content: e instanceof Error ? e.message : String(e), error: true })
   }
 }
 
@@ -131,10 +195,30 @@ onMounted(checkStatus)
           </div>
 
           <div v-for="(m, i) in messages" :key="i" class="agent-msg" :data-role="m.role">
-            <div class="agent-bubble">{{ m.content }}</div>
+            <div class="agent-stack">
+              <ul v-if="m.tools?.length" class="agent-tools">
+                <li v-for="(t, j) in m.tools" :key="j" :class="{ fail: t.done && !t.ok }">
+                  {{ t.done ? (t.ok ? '✓' : '✗') : '…' }} {{ t.label }}<span v-if="t.summary"> · {{ t.summary }}</span>
+                </li>
+              </ul>
+              <div v-if="m.content" class="agent-bubble" :class="{ 'is-error': m.error }">{{ m.content }}</div>
+              <div v-if="m.action" class="agent-action">
+                <strong>{{ m.action.title }}</strong>
+                <p>{{ m.action.description }}</p>
+                <div v-if="m.action.state === 'pending'" class="agent-action-btns">
+                  <button type="button" class="btn btn-primary btn-sm" :disabled="sending" @click="confirmAction(m)">
+                    确认执行
+                  </button>
+                  <button type="button" class="btn btn-sm" :disabled="sending" @click="rejectAction(m)">取消</button>
+                </div>
+                <span v-else class="agent-action-state">
+                  {{ { running: '处理中…', confirmed: '已确认执行', rejected: '已取消' }[m.action.state] }}
+                </span>
+              </div>
+            </div>
           </div>
 
-          <div v-if="sending" class="agent-msg" data-role="assistant">
+          <div v-if="sending && !messages[messages.length - 1]?.content" class="agent-msg" data-role="assistant">
             <div class="agent-bubble agent-typing"><span class="dot" /><span class="dot" /><span class="dot" /></div>
           </div>
         </div>
@@ -365,6 +449,66 @@ onMounted(checkStatus)
 
 .agent-textarea:focus {
   border-color: var(--primary, #12657a);
+}
+
+.agent-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 82%;
+}
+
+.agent-msg[data-role='user'] .agent-stack {
+  align-items: flex-end;
+}
+
+.agent-stack .agent-bubble {
+  max-width: 100%;
+}
+
+.agent-msg[data-role='assistant'] .agent-bubble.is-error {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.agent-tools {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.agent-tools .fail {
+  color: var(--danger);
+}
+
+.agent-action {
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--warning);
+  border-radius: 10px;
+  background: var(--warning-soft);
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.agent-action p {
+  margin: 4px 0 8px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+}
+
+.agent-action-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.agent-action-state {
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .pop-enter-active,
