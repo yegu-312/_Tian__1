@@ -36,6 +36,19 @@ public class DoRingBuffer {
         int from=Math.max(0,all.size()-limit); // 计算起始位置
         return new ArrayList<>(all.subList(from,all.size()));
     }
+    List<DoPoint> after(DoPoint checkpoint) {
+        if (deque.peekLast() == checkpoint) return List.of();
+        var result = new ArrayList<DoPoint>();
+        var iterator = deque.descendingIterator();
+        while (iterator.hasNext()) {
+            DoPoint point = iterator.next();
+            if (point == checkpoint) break;
+            result.add(point);
+        }
+        java.util.Collections.reverse(result);
+        return result;
+    }
+
     //清空缓冲区，重置采样状态
     public void clear(){
         deque.clear();

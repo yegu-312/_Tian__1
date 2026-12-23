@@ -12,6 +12,7 @@ import com.example.fished.agent.vo.AgentPendingActionVO;
 import com.example.fished.agent.vo.AgentStatusVO;
 import com.example.fished.common.BusinessException;
 import com.example.fished.sim.PondManager;
+import com.example.fished.service.PondAccessService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -37,6 +38,7 @@ public class AgentService {
             Map.entry("get_current_time", "查询现实时间"),
             Map.entry("list_ponds", "查询鱼塘列表"),
             Map.entry("get_pond_realtime", "查询实时数据"),
+            Map.entry("inspect_twin", "孪生、告警与调度推演"),
             Map.entry("measure_ph", "测量 pH"),
             Map.entry("get_pond_history", "查询历史趋势"),
             Map.entry("compare_ponds", "对比鱼塘"),
@@ -55,6 +57,7 @@ public class AgentService {
             Map.entry("adjust_water", "调水")
     );
 
+    private final PondAccessService access;
     private final AgentProperties properties;
     private final LlmClient llmClient;
     private final ToolRegistry toolRegistry;
@@ -64,7 +67,7 @@ public class AgentService {
     private final PondManager pondManager;
     private final ObjectMapper mapper;
 
-    public AgentService(AgentProperties properties,
+    public AgentService(AgentProperties properties, PondAccessService access,
                         LlmClient llmClient,
                         ToolRegistry toolRegistry,
                         ConversationStore conversationStore,
@@ -73,6 +76,7 @@ public class AgentService {
                         PondManager pondManager,
                         ObjectMapper mapper) {
         this.properties = properties;
+        this.access = access;
         this.llmClient = llmClient;
         this.toolRegistry = toolRegistry;
         this.conversationStore = conversationStore;
@@ -127,10 +131,12 @@ public class AgentService {
                 writer.error("问题太长了，请精简到 " + MAX_MESSAGE_CHARS + " 字以内");
                 return;
             }
+            if (pondId != null) access.requireVisible(pondId);
             cancelOutstandingPending(conversation, sessionId);
+            conversation.selectPond(pondId);
             conversation.append(LlmModels.ChatMessage.user(text));
             runLoop(sessionId, operator, normalizePondId(pondId), conversation, writer);
-        } catch (AgentException e) {
+        } catch (AgentException | BusinessException e) {
             writer.error(e.getMessage());
         } catch (Exception e) {
             log.error("Agent 对话处理失败", e);
@@ -165,7 +171,7 @@ public class AgentService {
             }
             PendingAction action = decision.action();
             executeWriteAndContinue(sessionId, operator, action, conversation, writer);
-        } catch (AgentException e) {
+        } catch (AgentException | BusinessException e) {
             writer.error(e.getMessage());
         } catch (Exception e) {
             log.error("Agent 写操作执行失败", e);
@@ -264,6 +270,7 @@ public class AgentService {
         }
         String description;
         try {
+            verifyTarget(activePondId,args);
             description = tool.describe(args);
         } catch (Exception e) {
             String message = e.getMessage();
@@ -296,6 +303,7 @@ public class AgentService {
             if (tool == null || tool.readOnly()) {
                 result = errorJson("该操作已失效，请重新发起");
             } else {
+                verifyTarget(action.activePondId(),action.args());
                 result = tool.execute(action.args(), new ToolContext(sessionId, safeOperator(operator), action.activePondId()));
             }
         } catch (Exception e) {
@@ -304,7 +312,10 @@ public class AgentService {
         }
         writer.toolDone(action.toolName(), label, !containsError(result), summarize(result));
         conversation.append(LlmModels.ChatMessage.tool(action.toolCallId(), result));
-        runLoop(sessionId, operator, action.activePondId(), conversation, writer);
+        String receipt = (containsError(result) ? "操作未完成 · " : "操作已执行 · ") + summarize(result);
+        conversation.append(LlmModels.ChatMessage.assistant(receipt, List.of()));
+        writer.text(receipt);
+        writer.done(containsError(result) ? "failed" : "executed");
     }
 
     // ------------------------------------------------------------------ 工具执行
@@ -380,6 +391,14 @@ public class AgentService {
         return true;
     }
 
+    private void verifyTarget(Long active, JsonNode args) {
+        JsonNode id = args.path("pondId");
+        if (active == null || !id.isIntegralNumber() || !id.canConvertToLong() || active != id.longValue()) {
+            throw new BusinessException("只能操作当前选中的塘口，请切换后再试");
+        }
+        access.requireOwner(active);
+    }
+
     private Long normalizePondId(Long pondId) {
         return pondId != null && pondManager.pondIds().contains(pondId) ? pondId : null;
     }
@@ -448,6 +467,9 @@ public class AgentService {
             }
             if (node.has("message")) {
                 return abbreviate(node.get("message").asText(), 140);
+            }
+            if (node.has("fixedStateMinDo60min")) {
+                return "60 分钟预测最低 " + String.format(java.util.Locale.ROOT,"%.2f",node.path("fixedStateMinDo60min").asDouble()) + " mg/L";
             }
             if (node.has("currentDo")) {
                 return "当前溶氧 " + node.get("currentDo").asText() + " mg/L";

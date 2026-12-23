@@ -111,12 +111,7 @@ async function submitRegister() {
     registerOpen.value = false
     notify('注册成功，已自动登录。')
 
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-    const fallback = auth.isAdmin ? '/screen' : '/overview'
-    const allowed = auth.isAdmin
-      ? redirect.startsWith('/admin') || redirect === '/screen'
-      : !redirect.startsWith('/admin') && redirect !== '/screen'
-    await router.replace(redirect && allowed ? redirect : fallback)
+    await enterWorkspace()
   } catch (e) {
     registerMessage.value = e instanceof ApiError
       ? e.message
@@ -131,8 +126,26 @@ function persistRemember(username: string) {
     if (remember.value) localStorage.setItem(REMEMBER_KEY, username)
     else localStorage.removeItem(REMEMBER_KEY)
   } catch {
-    /* 隐私模式忽略 */
+    notify('浏览器限制了本地存储，无法记住账号。')
   }
+}
+
+const passwordInput = ref<HTMLInputElement>()
+const signedIn = ref(false)
+const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+async function enterWorkspace() {
+  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  const restricted = /^\/(admin|screen)(?:[/?]|$)/.test(redirect)
+  const valid = redirect.startsWith('/') && !redirect.startsWith('//') && restricted === auth.isAdmin
+  signedIn.value = true
+  if (!reduced.matches) await new Promise(resolve => window.setTimeout(resolve, 360))
+  await router.replace(valid ? redirect : auth.isAdmin ? '/screen' : '/overview')
+}
+function illuminate(e: PointerEvent) {
+  if (reduced.matches || e.pointerType !== 'mouse') return
+  const style = (e.currentTarget as HTMLElement).style
+  style.setProperty('--beam-x', e.clientX + 'px')
+  style.setProperty('--beam-y', e.clientY + 'px')
 }
 
 async function submitLogin() {
@@ -149,6 +162,7 @@ async function submitLogin() {
   if (!password.value) {
     errors.password = true
     errorMessage.value = '请输入登录密码。'
+    passwordInput.value?.focus()
     return
   }
 
@@ -157,12 +171,7 @@ async function submitLogin() {
   try {
     await auth.login(username, password.value)
 
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-    const fallback = auth.isAdmin ? '/screen' : '/overview'
-    const allowed = auth.isAdmin
-      ? redirect.startsWith('/admin') || redirect === '/screen'
-      : !redirect.startsWith('/admin') && redirect !== '/screen'
-    await router.replace(redirect && allowed ? redirect : fallback)
+    await enterWorkspace()
   } catch (e) {
     errorMessage.value = e instanceof ApiError
       ? e.message
@@ -180,7 +189,7 @@ onMounted(() => {
       remember.value = true
     }
   } catch {
-    /* 隐私模式忽略 */
+    notify('浏览器限制了本地存储，无法记住账号。')
   }
 })
 
@@ -190,11 +199,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="login-scene">
+  <main class="login-scene" @pointermove="illuminate" :class="{ 'signed-in': signedIn }">
     <div class="scene-background" aria-hidden="true" />
     <div class="scene-tint" aria-hidden="true" />
     <div class="scene-vignette" aria-hidden="true" />
 
+    <div class="water-light" aria-hidden="true"><i v-for="n in 3" :key="n" /></div>
     <section class="hero-content" aria-label="智慧鱼塘介绍">
       <header class="brand-lockup">
         <img src="/assets/aquaguard-mark.svg" class="brand-mark" alt="" />
@@ -249,11 +259,11 @@ onBeforeUnmount(() => {
             <path d="M16 2v4M16 26v4M2 16h4M26 16h4M6.1 6.1 9 9M23 23l2.9 2.9M25.9 6.1 23 9M9 23l-2.9 2.9" />
           </svg>
         </span>
-        <div><strong>24°C</strong><small>晴&nbsp; 东南风 2 级</small></div>
+        <div><strong>24°C</strong><small>示例 · 晴&nbsp; 东南风 2 级</small></div>
       </div>
 
       <div class="data-float oxygen-float" aria-label="溶氧数据">
-        <div class="float-label"><span class="status-dot" />溶氧含量</div>
+        <div class="float-label"><span class="status-dot" />溶氧含量 · 示例</div>
         <div class="oxygen-value">
           <svg viewBox="0 0 24 24">
             <path d="M12 2.5S5 10.1 5 15a7 7 0 0 0 14 0c0-4.9-7-12.5-7-12.5Z" />
@@ -268,7 +278,7 @@ onBeforeUnmount(() => {
 
       <div class="data-float water-float" aria-label="水质状态">
         <span class="water-alert-icon">✓</span>
-        <div><strong>水质正常</strong><small><i />安全稳定运行中</small></div>
+        <div><strong>水质正常</strong><small><i />数据演示中</small></div>
       </div>
 
       <footer class="scene-footer">
@@ -286,7 +296,7 @@ onBeforeUnmount(() => {
       <div class="auth-orbit orbit-one" aria-hidden="true" />
       <div class="auth-orbit orbit-two" aria-hidden="true" />
 
-      <div class="login-card">
+      <div class="login-card" :class="{ 'is-busy': busy }" :aria-busy="busy">
         <div class="card-eyebrow"><span />AQUAGUARD ACCESS<span /></div>
         <div class="card-heading">
           <h2>欢迎登录</h2>
@@ -301,7 +311,7 @@ onBeforeUnmount(() => {
               <path d="M5 20c.4-3.3 3.1-5.5 7-5.5s6.6 2.2 7 5.5" />
             </svg>
             <input
-              id="account"
+              id="account" :aria-invalid="errors.account"
               ref="accountInput"
               v-model.trim="account"
               autocomplete="username"
@@ -318,7 +328,7 @@ onBeforeUnmount(() => {
               <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
             </svg>
             <input
-              id="password"
+              id="password" ref="passwordInput" :aria-invalid="errors.password"
               v-model="password"
               :type="showPassword ? 'text' : 'password'"
               autocomplete="current-password"
@@ -358,7 +368,7 @@ onBeforeUnmount(() => {
           </p>
 
           <button class="submit-button" type="submit" :disabled="busy">
-            <span>{{ busy ? '正在登录…' : '登 录' }}</span>
+            <span>{{ signedIn ? '✓ 登录成功' : busy ? '正在登录…' : '登 录' }}</span>
             <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6" /></svg>
           </button>
         </form>

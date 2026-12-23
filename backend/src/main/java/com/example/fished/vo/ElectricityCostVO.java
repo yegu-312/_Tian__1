@@ -21,6 +21,10 @@ public class ElectricityCostVO {
     /** 统计截止的鱼塘时间 */
     private LocalDateTime pondTime;
     private boolean aeratorOn;
+    /** Cost is reconstructed from switch logs and historical rate snapshots, not a meter. */
+    private boolean estimated = true;
+    private boolean legacyParametersEstimated;
+    private String estimateNote;
 
     private String currentPeriodType;
     private String currentPeriodDesc;

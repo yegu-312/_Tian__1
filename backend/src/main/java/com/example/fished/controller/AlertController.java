@@ -3,16 +3,16 @@ package com.example.fished.controller;
 import com.example.fished.common.PageResult;
 import com.example.fished.common.Result;
 import com.example.fished.dto.AlertQueryDTO;
+import com.example.fished.dto.AlertHandlingDTO;
+import com.example.fished.common.UserContext;
 import com.example.fished.service.AlertService;
 import com.example.fished.vo.AlertVO;
 import jakarta.validation.Valid;
-import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/alert")
 public class AlertController {//警告中心
-    private static final String DEFAULT_OPERATOR="admin";//默认操作人,无操作人返回默认这个
     private final AlertService alertService;
     public AlertController(AlertService alertService){
         this.alertService=alertService;
@@ -24,8 +24,14 @@ public class AlertController {//警告中心
     }
     //用于确认警告
     @PutMapping("/ack/{id}")
-    public Result<Void> ack(@PathVariable Long id, @RequestHeader(value="X-Operator",required=false)String operator){
-        alertService.ack(id, StringUtils.hasText(operator)?operator:DEFAULT_OPERATOR);
+    public Result<Void> ack(@PathVariable Long id){
+        alertService.ack(id, UserContext.requireUsername());
+        return Result.success();
+    }
+
+    @PostMapping("/{id}/handle")
+    public Result<Void> handle(@PathVariable Long id, @Valid @RequestBody AlertHandlingDTO dto){
+        alertService.handle(id, UserContext.requireUsername(), dto);
         return Result.success();
     }
 }

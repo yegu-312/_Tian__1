@@ -7,6 +7,8 @@ import com.example.fished.agent.vo.AgentMessageVO;
 import com.example.fished.agent.vo.AgentStatusVO;
 import com.example.fished.common.BusinessException;
 import com.example.fished.common.Result;
+import com.example.fished.common.UserContext;
+import com.example.fished.agent.service.PondBriefService;
 import com.example.fished.common.ResultCodeEnum;
 import com.example.fished.controller.AuthController;
 import com.example.fished.vo.LoginVO;
@@ -36,12 +38,19 @@ public class AgentController {
     private static final long SSE_TIMEOUT_MILLIS = 180_000L;
 
     private final AgentService agentService;
+    private final PondBriefService briefs;
     private final ThreadPoolTaskExecutor agentExecutor;
 
-    public AgentController(AgentService agentService,
+    public AgentController(AgentService agentService, PondBriefService briefs,
                            @Qualifier("agentExecutor") ThreadPoolTaskExecutor agentExecutor) {
         this.agentService = agentService;
+        this.briefs = briefs;
         this.agentExecutor = agentExecutor;
+    }
+
+    @GetMapping("/brief")
+    public Result<String> brief(@RequestParam long pondId, @RequestParam(defaultValue="current") String scenario) {
+        return Result.success(briefs.inspect(pondId, scenario).path("brief").asText());
     }
 
     @GetMapping("/status")
@@ -75,7 +84,7 @@ public class AgentController {
         LoginVO user = requireUser(request);
         SseEmitter emitter = createEmitter(response);
         String sessionId = sessionId(request);
-        submit(emitter, () -> agentService.chat(sessionId, user.getUsername(),
+        submit(emitter, user, () -> agentService.chat(sessionId, user.getUsername(),
                 dto.getMessage(), dto.getPondId(), emitter));
         return emitter;
     }
@@ -87,16 +96,23 @@ public class AgentController {
         LoginVO user = requireUser(request);
         SseEmitter emitter = createEmitter(response);
         String sessionId = sessionId(request);
-        submit(emitter, () -> agentService.confirm(sessionId, user.getUsername(),
+        submit(emitter, user, () -> agentService.confirm(sessionId, user.getUsername(),
                 dto.getActionId(), emitter));
         return emitter;
     }
 
     // ------------------------------------------------------------------
 
-    private void submit(SseEmitter emitter, Runnable task) {
+    private void submit(SseEmitter emitter, LoginVO user, Runnable task) {
         try {
-            agentExecutor.execute(task);
+            agentExecutor.execute(() -> {
+                UserContext.set(user);
+                try {
+                    task.run();
+                } finally {
+                    UserContext.clear();
+                }
+            });
         } catch (RuntimeException e) {
             log.warn("Agent 线程池繁忙：{}", e.getMessage());
             try {

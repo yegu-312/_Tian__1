@@ -1,5 +1,6 @@
 import { http } from './client'
 import type {
+  RegionOverview,
   AdminPond,
   AdminPondDetail,
   AdminSettings,
@@ -10,7 +11,6 @@ import type {
   OperationLog,
   PageResult,
   PondApply,
-  RegionOverview,
 } from './types'
 
 export const adminApi = {
@@ -63,6 +63,7 @@ export const adminApi = {
     size?: number
   } = {}) => http.get<PageResult<Alert>>('/admin/alerts', { params }),
   ackAlert: (id: number) => http.post<void>(`/admin/alerts/${id}/ack`),
+  handleAlert: (id: number, handlingNote: string) => http.post<void>(`/admin/alerts/${id}/handle`, { handlingNote }),
 
   logs: (params: {
     page?: number

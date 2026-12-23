@@ -4,11 +4,11 @@ import { authApi } from '@/api/auth'
 import type { Portal } from '@/api/auth'
 import type { LoginUser, RegisterPayload } from '@/api/types'
 
-const STORAGE_KEY = 'aquaguard.user'
+export const AUTH_STORAGE_KEY = 'aquaguard.user'
 
 function readCached(): LoginUser | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY)
     return raw ? (JSON.parse(raw) as LoginUser) : null
   } catch {
     return null
@@ -28,8 +28,8 @@ export const useAuthStore = defineStore('auth', () => {
   function persist(value: LoginUser | null) {
     user.value = value
     try {
-      if (value) localStorage.setItem(STORAGE_KEY, JSON.stringify(value))
-      else localStorage.removeItem(STORAGE_KEY)
+      if (value) localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(value))
+      else localStorage.removeItem(AUTH_STORAGE_KEY)
     } catch {
       /* 隐私模式忽略 */
     }

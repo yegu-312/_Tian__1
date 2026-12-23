@@ -47,6 +47,11 @@ public class SimulationEventListener {
     //打印警告恢复了
     @EventListener
     public void onAlertRecovered(AlertRecoveredEvent event) {
+        try {
+            alertService.recover(event);
+        } catch (Exception e) {
+            log.error("更新告警恢复状态失败：{}", event, e);
+        }
         log.info("[鱼塘#{}][告警恢复] {} 数值回到 {}",
                 event.pondId(),
                 event.alertType().getDesc(),

@@ -18,6 +18,7 @@ public enum OperationActionEnum {
     SPEED("speed","调整倍速"),
     SET_TIME("set_time","设置鱼塘时间"),
     ACK("ack","确认告警"),
+    HANDLE_ALERT("handle_alert", "记录告警处置"),
     EXCHANGE_WATER("exchange_water","换水"),
     ADJUST_WATER("adjust_water","调水");
 

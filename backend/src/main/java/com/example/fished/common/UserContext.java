@@ -41,6 +41,14 @@ public final class UserContext {
         return user == null ? null : user.getUsername();
     }
 
+    public static String requireUsername() {
+        String username = username();
+        if (username == null || username.isBlank()) {
+            throw new BusinessException(ResultCodeEnum.UNAUTHORIZED.getCode(), "未登录或登录已过期");
+        }
+        return username;
+    }
+
     public static Long requireUserId() {
         Long id = userId();
         if (id == null) {

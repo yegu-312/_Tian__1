@@ -2,6 +2,8 @@ import { http } from './client'
 import type { AgentEvent, AgentStatus } from './types'
 
 export const agentApi = {
+  brief: (pondId: number, scenario: 'current' | 'summer') =>
+    http.get<string>('/agent/brief', { params: { pondId, scenario } }),
   status: () => http.get<AgentStatus>('/agent/status'),
   history: (limit = 20) => http.get<unknown[]>('/agent/history', { params: { limit } }),
   reset: () => http.post<void>('/agent/reset'),
@@ -40,7 +42,7 @@ async function streamAgent(url: string, body: unknown, onEvent: (event: AgentEve
     body: JSON.stringify(body),
   })
 
-  if (!resp.ok || !resp.body) {
+  if (!resp.ok || !resp.body || !resp.headers.get('Content-Type')?.includes('text/event-stream')) {
     const isJson = resp.headers.get('Content-Type')?.includes('application/json')
     const data = isJson ? ((await resp.json()) as { message?: string }) : null
     throw new Error(data?.message || `请求失败（HTTP ${resp.status}）`)

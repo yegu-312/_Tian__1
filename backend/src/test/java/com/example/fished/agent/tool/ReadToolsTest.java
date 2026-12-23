@@ -47,6 +47,8 @@ class ReadToolsTest {
                 mock(PondConfigService.class),
                 mock(ElectricityPriceService.class),
                 historyService,
+                mock(com.example.fished.service.PondAccessService.class),
+                mock(com.example.fished.agent.service.PondBriefService.class),
                 mapper).all();
     }
 

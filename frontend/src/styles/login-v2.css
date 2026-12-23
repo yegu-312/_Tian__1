@@ -25,3 +25,38 @@
 @media(max-width:780px){.login-scene{height:auto;min-height:100svh;overflow-x:hidden;overflow-y:auto}.scene-background,.scene-tint,.scene-vignette{position:fixed}.scene-background{background-position:43% center}.scene-tint{background:linear-gradient(90deg,rgba(5,47,77,.08),rgba(5,53,83,.18)),linear-gradient(0deg,rgba(4,36,63,.42),transparent 70%)}.hero-content{width:100%;height:100%;pointer-events:none}.brand-lockup{top:24px;left:22px}.brand-mark{width:48px;height:44px}.brand-name{font-size:22px}.brand-en{font-size:11px}.brand-divider,.brand-tagline{display:none}.hero-copy{left:25px;top:105px;max-width:78%}.hero-kicker{display:none}.hero-copy h1{font-size:clamp(28px,6vw,42px)}.hero-features{margin-top:13px;gap:10px;font-size:11px}.feature-item{gap:4px}.feature-icon{width:17px;height:17px}.feature-icon svg{width:17px;height:17px}.feature-separator{height:15px}.weather-float{left:auto;right:25px;top:25px;transform:scale(.82);transform-origin:top right}.oxygen-float,.water-float{display:none}.scene-footer{left:22px;bottom:15px;font-size:10px;gap:7px}.footer-emblem{width:19px;height:19px}.auth-area{position:relative;width:min(100%,460px);height:auto;min-height:0;margin:220px auto 65px;padding:0 18px 22px;display:block}.auth-area:before{display:none}.login-card{width:100%;padding:25px 22px 20px;border-radius:23px;background:linear-gradient(145deg,rgba(244,251,255,.78),rgba(224,243,255,.62));backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%)}.card-heading{margin:14px 0 18px}.card-heading h2{font-size:22px}.role-switch{margin-bottom:18px}.input-shell{height:47px}.copyright{position:static;text-align:center;margin-top:13px;color:rgba(245,251,255,.9)}.auth-orbit{display:none}}
 @media(max-width:420px){.hero-copy{top:100px}.hero-copy h1{font-size:29px}.hero-features{font-size:10px;gap:7px}.feature-icon{width:15px}.feature-icon svg{width:15px}.auth-area{margin-top:205px;padding-left:13px;padding-right:13px}.login-card{padding:23px 18px 18px}.scene-footer{bottom:10px}.weather-float{top:20px;right:14px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+/* 水面光斑与表单反馈均不改变文档布局。 */
+.water-light { position:absolute; inset:0; pointer-events:none; background:radial-gradient(300px circle at var(--beam-x,32%) var(--beam-y,70%),#b6f9ff26,transparent) }
+.water-light i { position:absolute; left:31%; top:75%; width:26vw; aspect-ratio:4; border:2px solid #bcfaff99; border-radius:50%; opacity:0; animation:pond-wave 6s ease-out infinite }
+.water-light i:nth-child(2) { animation-delay:1.6s }
+.water-light i:nth-child(3) { animation-delay:3.2s }
+@keyframes pond-wave { 0% { transform:translate(-50%,-50%) scale(.12); opacity:0 } 24% { opacity:.64 } 100% { transform:translate(-50%,-50%) scale(1.5); opacity:0 } }
+@keyframes arrive { from { opacity:0; translate:0 16px } to { opacity:1; translate:0 } }
+@keyframes buoy { 50% { translate:0 -7px } }
+@keyframes draw-trend { from { stroke-dashoffset:230 } to { stroke-dashoffset:0 } }
+@keyframes drift { to { scale:1.045 } }
+@keyframes sweep { to { transform:translateX(370%) skewX(-20deg) } }
+@keyframes error-in { from { translate:-5px 0; opacity:0 } 50% { translate:3px 0 } }
+@media (prefers-reduced-motion:no-preference) {
+  .scene-background { animation:drift 25s ease-in-out infinite alternate }
+  .hero-copy,.login-card,.register-dialog { animation:arrive .65s cubic-bezier(.2,.8,.2,1) backwards }
+  .hero-copy { animation-delay:.1s }
+  .data-float { animation:arrive .6s .35s backwards,buoy 5.2s ease-in-out infinite }
+  .water-float { animation-delay:.5s,-2s }
+  .oxygen-float { animation-delay:.7s,-3s }
+  .mini-chart path { stroke-dasharray:230; animation:draw-trend 2s .75s both }
+  .input-shell { transition:box-shadow .24s,translate .24s,background .24s }
+  .input-shell:focus-within { translate:0 -2px; box-shadow:0 0 0 3px #1598d62e,0 8px 18px #1387ca20 }
+  .input-shell:focus-within .field-icon { color:var(--primary-strong) }
+  .form-message { animation:error-in .3s ease-out }
+  .submit-button { position:relative; overflow:hidden }
+  .submit-button svg { transition:translate .2s }
+  .submit-button:hover svg { translate:4px 0 }
+  .is-busy .submit-button:before { content:''; position:absolute; inset:0 auto 0 -45%; width:42%; transform:skewX(-20deg); background:linear-gradient(90deg,transparent,#ffffff66,transparent); animation:sweep 1.15s linear infinite }
+  .signed-in .login-card { transition:scale .32s,opacity .32s; scale:.97; opacity:.72 }
+}
+.signed-in .submit-button { background:var(--success); opacity:1 }
+.login-scene :focus-visible { outline:3px solid var(--primary-strong); outline-offset:3px }
+.login-scene .input-shell input:focus-visible { outline:none }
+@media (prefers-reduced-motion:reduce) { .water-light { display:none } }
+@media (max-width:780px) { .input-shell input { font-size:16px } }

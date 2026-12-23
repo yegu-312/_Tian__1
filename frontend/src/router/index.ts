@@ -68,7 +68,7 @@ const routes: RouteRecordRaw[] = [
         path: 'smart',
         name: 'smart',
         component: () => import('@/views/app/SmartView.vue'),
-        meta: { needsPond: true, title: '数字孪生与智能调度', sub: '三维鱼塘孪生、电价感知增氧调度与预测精度评估' },
+        meta: { needsPond: true, title: '智能调度与预测评估', sub: '对比增氧策略、用电成本与溶氧预测精度' },
       },
       {
         path: 'ponds',
@@ -165,6 +165,17 @@ const routes: RouteRecordRaw[] = [
     ],
   },
   {
+    path: '/twin',
+    component: () => import('@/layouts/TwinShell.vue'),
+    meta: { requiresAuth: true, roles: ['farmer'], title: '数字孪生中心' },
+    children: [{ path: '', name: 'twin', component: () => import('@/views/TwinView.vue') }],
+  },
+  {
+    path: '/mobile',
+    component: () => import('@/views/MobileView.vue'),
+    meta: { requiresAuth: true, roles: ['farmer'], title: '移动值守' },
+  },
+  {
     path: '/screen/region/:code',
     component: () => import('@/views/RegionView.vue'),
     meta: { requiresAuth: true, roles: ['admin'], title: '区域详情' },
@@ -192,6 +203,9 @@ router.beforeEach(async (to) => {
     await auth.fetchMe()
   }
 
+  if (to.path === '/overview' && !auth.isAdmin && !to.query.desktop && window.matchMedia('(max-width: 760px)').matches) {
+    return '/mobile'
+  }
   if (to.meta.public) {
     if (auth.isAuthenticated) {
       return auth.isAdmin ? '/screen' : '/overview'

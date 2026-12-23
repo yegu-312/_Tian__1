@@ -2,6 +2,7 @@ package com.example.fished.sim;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -30,6 +31,7 @@ public final class AeratorScheduler {
 
     public static final String PEAK = "peak";
     public static final String VALLEY = "valley";
+    public static final int MAX_GEAR = 4;
 
     private AeratorScheduler() {
     }
@@ -44,13 +46,19 @@ public final class AeratorScheduler {
                           double peakKwh, double valleyKwh) {
     }
 
-    /** fallback：电价感知方案不占优，已回退为基线方案 */
+    /** 单个档位的原始候选，保留用于解释最终选择和不可行原因。 */
+    public record Candidate(int gear, Summary summary, List<Slot> slots) {
+    }
+
+    /** fallback：电价感知方案不占优，已回退为基线方案。 */
     public record Plan(List<Slot> slots, Summary baseline, Summary smart, double safetyFloor, double guardLine,
-                       boolean fallback) {
+                       boolean fallback, boolean feasible, String decision, int selectedGear,
+                       List<Candidate> candidates) {
 
         /** 电价感知相对基线节省的电费比例，基线电费为 0 时返回 0 */
         public double savingRatio() {
-            return baseline.cost() <= 0 ? 0 : (baseline.cost() - smart.cost()) / baseline.cost();
+            return baseline.cost() <= 0 || !feasible ? 0
+                    : Math.max(0, (baseline.cost() - smart.cost()) / baseline.cost());
         }
     }
 
@@ -62,45 +70,99 @@ public final class AeratorScheduler {
     public static Plan plan(double startDo, boolean startOn, LocalDateTime start, int horizonMinutes,
                             int gear, SimParams sim, StrategyParams strategy, double powerKw,
                             double[] hourlyPrices, String[] hourlyTypes) {
+        return plan(startDo, startOn, start, horizonMinutes, gear, gear, sim, strategy, powerKw / gear,
+                hourlyPrices, hourlyTypes);
+    }
+
+    /** baselineGear 表示当前固定阈值策略实际档位，maxCandidateGear 表示可推演的设备档位上限。 */
+    public static Plan plan(double startDo, boolean startOn, LocalDateTime start, int horizonMinutes,
+                            int baselineGear, int maxCandidateGear, SimParams sim, StrategyParams strategy,
+                            double ratedPowerKw, double[] hourlyPrices, String[] hourlyTypes) {
         if (hourlyPrices.length != 24 || hourlyTypes.length != 24) {
             throw new IllegalArgumentException("电价必须覆盖 24 小时");
         }
         if (horizonMinutes <= 0) {
             throw new IllegalArgumentException("调度时长必须为正");
         }
+        if (baselineGear < 1 || baselineGear > MAX_GEAR || maxCandidateGear < baselineGear || maxCandidateGear > MAX_GEAR) {
+            throw new IllegalArgumentException("增氧档位必须在 1~" + MAX_GEAR + " 之间");
+        }
+        if (!Double.isFinite(startDo) || startDo < 0 || !Double.isFinite(ratedPowerKw) || ratedPowerKw <= 0) {
+            throw new IllegalArgumentException("调度起点和功率必须是有效正数");
+        }
         double guard = strategy.safetyFloor() + SAFETY_MARGIN;
+        Simulation baselineSimulation = simulate(startDo, startOn, start, horizonMinutes, baselineGear, baselineGear, sim, strategy,
+                ratedPowerKw, hourlyPrices, hourlyTypes, guard);
+        Summary base = baselineSimulation.baseline();
+
+        List<Candidate> candidates = new ArrayList<>(maxCandidateGear);
+        for (int candidateGear = 1; candidateGear <= maxCandidateGear; candidateGear++) {
+            Simulation simulation = simulate(startDo, startOn, start, horizonMinutes, baselineGear, candidateGear, sim, strategy,
+                    ratedPowerKw, hourlyPrices, hourlyTypes, guard);
+            candidates.add(new Candidate(candidateGear, simulation.smart(), List.copyOf(simulation.smartSlots())));
+        }
+
+        Candidate selected = candidates.stream()
+                .filter(candidate -> isSafe(candidate.summary(), guard))
+                .min(Comparator.comparingDouble((Candidate candidate) -> candidate.summary().cost())
+                        .thenComparingInt(candidate -> candidate.summary().switches())
+                        .thenComparing(Comparator.comparingDouble(
+                                (Candidate candidate) -> candidate.summary().minDo()).reversed()))
+                .orElse(null);
+        if (selected == null) {
+            Candidate bestEvidence = candidates.stream()
+                    .min(Comparator.comparingInt((Candidate candidate) -> candidate.summary().minutesBelowFloor())
+                            .thenComparing(Comparator.comparingDouble(
+                                    (Candidate candidate) -> candidate.summary().minDo()).reversed()))
+                    .orElseThrow();
+            return new Plan(bestEvidence.slots(), base, bestEvidence.summary(), strategy.safetyFloor(), guard,
+                    false, false, "NO_FEASIBLE_PLAN", bestEvidence.gear(), List.copyOf(candidates));
+        }
+
+        boolean baselineSafe = isSafe(base, guard);
+        boolean fallback = baselineSafe && base.cost() <= selected.summary().cost();
+        if (fallback) {
+            return new Plan(baselineSimulation.baselineSlots(), base, base, strategy.safetyFloor(), guard,
+                    true, true, "BASELINE_SELECTED", baselineGear, List.copyOf(candidates));
+        }
+        return new Plan(selected.slots(), base, selected.summary(), strategy.safetyFloor(), guard,
+                false, true, "SMART_SELECTED", selected.gear(), List.copyOf(candidates));
+    }
+
+    private record Simulation(Summary baseline, List<Slot> baselineSlots,
+                              Summary smart, List<Slot> smartSlots) {
+    }
+
+    private static Simulation simulate(double startDo, boolean startOn, LocalDateTime start, int horizonMinutes,
+                                       int baselineGear, int smartGear, SimParams sim, StrategyParams strategy,
+                                       double ratedPowerKw, double[] hourlyPrices, String[] hourlyTypes,
+                                       double guard) {
         Runner baseline = new Runner(startDo, startOn);
         Runner smart = new Runner(startDo, startOn);
-        List<Slot> slots = new ArrayList<>(horizonMinutes);
-        double kwhPerMinute = powerKw / 60.0;
-
+        List<Slot> baselineSlots = new ArrayList<>(horizonMinutes);
+        List<Slot> smartSlots = new ArrayList<>(horizonMinutes);
+        double baselineKwhPerMinute = ratedPowerKw * baselineGear / 60.0;
+        double smartKwhPerMinute = ratedPowerKw * smartGear / 60.0;
         LocalDateTime t = start;
         for (int i = 0; i < horizonMinutes; i++) {
             int hour = t.getHour();
             String type = hourlyTypes[hour];
             double price = hourlyPrices[hour];
-
             baseline.decide(baselineWants(baseline, strategy), baseline.doValue < strategy.safetyFloor());
-            smart.decide(smartWants(smart, t, type, gear, sim, strategy, guard), smart.doValue < guard);
-
-            slots.add(new Slot(t, type, price, round2(baseline.doValue), baseline.on,
+            smart.decide(smartWants(smart, t, type, smartGear, sim, strategy, guard), smart.doValue < guard);
+            baselineSlots.add(new Slot(t, type, price, round2(baseline.doValue), baseline.on,
+                    round2(baseline.doValue), baseline.on));
+            smartSlots.add(new Slot(t, type, price, round2(baseline.doValue), baseline.on,
                     round2(smart.doValue), smart.on));
-
-            baseline.advance(t, gear, sim, strategy, kwhPerMinute, price, type);
-            smart.advance(t, gear, sim, strategy, kwhPerMinute, price, type);
+            baseline.advance(t, baselineGear, sim, strategy, baselineKwhPerMinute, price, type);
+            smart.advance(t, smartGear, sim, strategy, smartKwhPerMinute, price, type);
             t = t.plusMinutes(1);
         }
-        Summary base = baseline.summary();
-        Summary smartSummary = smart.summary();
-        // 方案择优：两套方案都已完整模拟，电价感知方案更贵且安全性不占优时直接采用基线，保证不劣于固定阈值
-        boolean fallback = smartSummary.cost() > base.cost()
-                && smartSummary.minutesBelowFloor() >= base.minutesBelowFloor();
-        if (fallback) {
-            slots.replaceAll(s -> new Slot(s.time(), s.priceType(), s.price(), s.baselineDo(), s.baselineOn(),
-                    s.baselineDo(), s.baselineOn()));
-            smartSummary = base;
-        }
-        return new Plan(slots, base, smartSummary, strategy.safetyFloor(), guard, fallback);
+        return new Simulation(baseline.summary(), baselineSlots, smart.summary(), smartSlots);
+    }
+
+    private static boolean isSafe(Summary summary, double floor) {
+        return summary.minutesBelowFloor() == 0 && summary.minDo() >= floor;
     }
 
     /** 当前系统的自动模式：滞回控制 */

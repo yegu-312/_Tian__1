@@ -243,6 +243,7 @@ export interface ElectricityCurrent {
 }
 
 export interface Electricity {
+  pondId: number
   periods: PricePeriod[]
   hourlyPrices: number[]
   current: ElectricityCurrent
@@ -275,6 +276,9 @@ export interface ElectricityCost {
   gear?: number
   pondTime: string
   aeratorOn: boolean
+  estimated: boolean
+  legacyParametersEstimated: boolean
+  estimateNote: string
   currentPeriodType: string
   currentPeriodDesc: string
   currentPrice: number
@@ -303,6 +307,14 @@ export interface Alert {
   pondTime: string
   ackTime: string | null
   ackBy: string | null
+    triggerValue: number | null
+    recoveredPondTime: string | null
+    recoveredValue: number | null
+    recoverySeconds: number | null
+    handledAt: string | null
+    handledBy: string | null
+    handlingNote: string | null
+    episodeId: string | null
   createTime: string
 }
 
@@ -655,11 +667,21 @@ export interface SmartSchedule {
   savingRatio: number
   /** 电价感知方案不占优时回退为固定阈值方案，此时节省比例为 0 */
   fallback: boolean
+  feasible: boolean
+  decision: 'SMART_SELECTED' | 'BASELINE_SELECTED' | 'NO_FEASIBLE_PLAN'
+  selectedGear: number
+  candidates: ScheduleCandidate[]
   baseline: ScheduleSummary
   smart: ScheduleSummary
   slots: ScheduleSlot[]
   /** 负荷敏感性：耗氧放大不同倍数时的节省比例 */
   sensitivity: ScheduleSensitivity[]
+}
+
+export interface ScheduleCandidate {
+  gear: number
+  summary: ScheduleSummary
+  slots: ScheduleSlot[]
 }
 
 export interface ScheduleSensitivity {
@@ -680,12 +702,17 @@ export interface HorizonScore {
   /** 百分比数值，3.2 = 3.2% */
   mape: number
   persistenceMae: number
+  openLoopMae: number
+  openLoopRmse: number
+  openLoopMape: number
 }
 
 export interface PredictionReport {
   scores: HorizonScore[]
   seriesHorizon: number
   series: { time: string; actual: number; predicted: number }[]
+  openLoopSeries: { time: string; actual: number; predicted: number }[]
+  validationNote: string
 }
 
 export interface RegionStats {

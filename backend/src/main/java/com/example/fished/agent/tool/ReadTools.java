@@ -1,6 +1,8 @@
 package com.example.fished.agent.tool;
 
 import com.example.fished.agent.llm.LlmModels;
+import com.example.fished.service.PondAccessService;
+import com.example.fished.agent.service.PondBriefService;
 import com.example.fished.common.BusinessException;
 import com.example.fished.common.PageResult;
 import com.example.fished.dto.AeratorLogQueryDTO;
@@ -25,7 +27,7 @@ import com.example.fished.vo.AeratorLogVO;
 import com.example.fished.vo.AlertVO;
 import com.example.fished.vo.ElectricityVO;
 import com.example.fished.vo.HistorySeriesVO;
-import com.example.fished.vo.PondVO;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -62,6 +64,8 @@ public class ReadTools {
     private final ElectricityPriceService electricityPriceService;
     private final HistoryService historyService;
     private final ObjectMapper mapper;
+    private final PondAccessService access;
+    private final PondBriefService briefs;
 
     public ReadTools(PondManager pondManager,
                      AlertService alertService,
@@ -71,7 +75,9 @@ public class ReadTools {
                      PondConfigService pondConfigService,
                      ElectricityPriceService electricityPriceService,
                      HistoryService historyService,
-                     ObjectMapper mapper) {
+                     PondAccessService access, PondBriefService briefs, ObjectMapper mapper) {
+        this.access = access;
+        this.briefs = briefs;
         this.pondManager = pondManager;
         this.alertService = alertService;
         this.aeratorLogService = aeratorLogService;
@@ -85,6 +91,10 @@ public class ReadTools {
 
     public List<AgentTool> all() {
         return List.of(
+                tool("inspect_twin",
+                        "孪生值守分析。实时四项水质、最近告警及恢复、固定开关60分钟预测、24小时电价调度与基线对比、历史回测。summer仅影响调度推演。",
+                        object(props("pondId",prop("integer","塘口 ID"),"scenario",prop("string","current 当前参数或 summer 高温高密度")),List.of("pondId")),
+                        (args,ctx) -> json(briefs.inspect(pondId(args),args.path("scenario").asText("current")))),
                 tool("get_current_time",
                         "查询现实世界的当前日期、时间、星期和时区。用户问“现在几点”“今天几号/星期几”，或需要基于现实时间计算间隔时调用。注意：这是服务器所在现实世界的时间，不是鱼塘时间。",
                         object(props(
@@ -93,7 +103,7 @@ public class ReadTools {
                         (args, ctx) -> currentTime(args)),
 
                 tool("list_ponds",
-                        "列出系统中所有鱼塘的 pondId 和名称。当用户提到“所有鱼塘”“哪口塘”或需要确定 pondId 时先调用。",
+                        "列出当前用户可见的前100口运行中鱼塘的 pondId 和名称。当用户提到“所有鱼塘”“哪口塘”或需要确定 pondId 时先调用。",
                         object(new LinkedHashMap<>(), List.of()),
                         (args, ctx) -> listPonds()),
 
@@ -174,7 +184,7 @@ public class ReadTools {
                 tool("get_electricity",
                         "查询当前分时电价配置：峰/平/谷时段、每小时电价、当前所处时段与电价。",
                         object(new LinkedHashMap<>(), List.of()),
-                        (args, ctx) -> electricity()),
+                        (args, ctx) -> electricity(ctx)),
 
                 tool("predict_do",
                         "用物理模型预测指定鱼塘未来 N 分钟的溶氧走势，返回最低值、最高值、结束值，以及抽样后的预测点。预测基于当前增氧机状态不变。",
@@ -234,12 +244,17 @@ public class ReadTools {
         };
     }
 
+    private List<Long> availableIds() {
+        var visible = new java.util.HashSet<>(access.visiblePondIds());
+        return pondManager.pondIds().stream().filter(visible::contains).toList();
+    }
+
     private String listPonds() {
         ArrayNode arr = mapper.createArrayNode();
-        for (PondVO pond : pondManager.listPonds()) {
+        for (Long id : availableIds().stream().limit(100).toList()) {
             ObjectNode node = arr.addObject();
-            node.put("pondId", pond.getId());
-            node.put("name", pond.getPondName());
+            node.put("pondId", id);
+            node.put("name", pondManager.nameOf(id));
         }
         return json(arr);
     }
@@ -440,7 +455,7 @@ public class ReadTools {
     private String compare(JsonNode args) {
         List<Long> ids = pondIdsArg(args);
         if (ids.isEmpty()) {
-            ids = new ArrayList<>(pondManager.pondIds());
+            ids = availableIds().stream().limit(4).toList();
         }
         if (ids.size() > 4) {
             throw new BusinessException("一次最多对比 4 口鱼塘");
@@ -449,6 +464,7 @@ public class ReadTools {
 
         ArrayNode arr = mapper.createArrayNode();
         for (Long id : ids) {
+            access.requireVisible(id);
             SimulationEngine engine = requireEngine(id);
             PondSnapshot snapshot = engine.getSnapshot();
             StrategyParams strategy = engine.getStrategyParams();
@@ -501,7 +517,7 @@ public class ReadTools {
             node.put("message", alert.getMessage());
             putNumber(node, "doValue", alert.getDoValue());
             node.put("pondTime", alert.getPondTime() == null ? null : alert.getPondTime().toString());
-            node.put("ackBy", alert.getAckBy());
+            node.put("recoverySeconds", alert.getRecoverySeconds());
         }
         return json(root);
     }
@@ -553,8 +569,12 @@ public class ReadTools {
         return json(mapper.valueToTree(pondConfigService.getConfig(pondId)));
     }
 
-    private String electricity() {
-        ObjectNode node = mapper.valueToTree(electricityPriceService.getConfig());
+    private String electricity(ToolContext context) {
+        Long pondId = context.activePondId() != null ? context.activePondId()
+                : availableIds().stream().findFirst()
+                .orElseThrow(() -> new BusinessException("还没有可查看的鱼塘"));
+        access.requireVisible(pondId);
+        ObjectNode node = mapper.valueToTree(electricityPriceService.getConfig(pondId));
         node.put("note", "分时电价：峰时段电价高、谷时段电价低。增氧机实际功率 = 额定功率 × 当前档位，档位越高越耗电，结合当前时段选择档位可省电。");
         return json(node);
     }
@@ -604,11 +624,14 @@ public class ReadTools {
         return pondManager.requireEngine(pondId);
     }
 
-    private static long pondId(JsonNode args) {
+    private long pondId(JsonNode args) {
         if (args == null || !args.hasNonNull("pondId")) {
             throw new BusinessException("请提供 pondId，可先调用 list_ponds 获取");
         }
-        return args.get("pondId").asLong();
+        JsonNode node = args.get("pondId");
+        if (!node.isIntegralNumber() || !node.canConvertToLong() || node.longValue()<1) throw new BusinessException("塘口编号应为正整数");
+        access.requireVisible(node.longValue());
+        return node.longValue();
     }
 
     private static List<Long> pondIdsArg(JsonNode args) {
@@ -714,6 +737,7 @@ public class ReadTools {
         SimulationEngine engine = requireEngine(pondId);
         PondSnapshot snapshot = engine.getSnapshot();
         StrategyParams strategy = engine.getStrategyParams();
+        report.put("pondTime", snapshot.pondTime().toString());
         report.put("currentDo", round2(snapshot.currentDo()));
         report.put("temperature", round2(snapshot.temperature()));
         report.put("ph", round2(snapshot.ph()));
@@ -758,7 +782,7 @@ public class ReadTools {
         }
 
         // 当前电价时段
-        ElectricityVO price = electricityPriceService.getConfig();
+        ElectricityVO price = electricityPriceService.getConfig(pondId);
         if (price != null && price.getCurrent() != null) {
             report.put("currentPeriod", price.getCurrent().periodDesc());
             report.put("currentPrice", price.getCurrent().price().doubleValue());

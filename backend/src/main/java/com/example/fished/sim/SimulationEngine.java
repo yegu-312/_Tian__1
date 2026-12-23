@@ -26,6 +26,8 @@ public class SimulationEngine {
     private final PondState state;
     private final DoRingBuffer history=new DoRingBuffer(BUFFER_CAPACITY);
     private volatile PondSnapshot snapshot;
+    // 回填点和新采样的分钟偏移可能同为 0，按对象区分。
+    private volatile DoPoint persistedThrough;
     private final AeratorDecider decider=new AeratorDecider();
     private final Random random=new Random();
 
@@ -73,7 +75,9 @@ public class SimulationEngine {
         double light = Physics.daylightFactor(state.getPondTime());
 
         double dtHours = advanceSeconds / 3600.0;
-        double noise = random.nextGaussian() * NOISE_SCALE;
+        // 秒级步长按时间平方根缩放，避免随机漂移被放大。
+        double noiseScale = Math.sqrt(Math.min(1, advanceSeconds / 60.0));
+        double noise = random.nextGaussian() * NOISE_SCALE * noiseScale;
         double nextDo = Physics.nextDo(
                 state.getDoValue(), temperature,
                 light,
@@ -83,12 +87,12 @@ public class SimulationEngine {
         state.setTemperature(temperature);
         state.setDoValue(nextDo);
 
-        double phNoise = random.nextGaussian() * 0.001;
+        double phNoise = random.nextGaussian() * 0.001 * noiseScale;
         state.setPhValue(Physics.nextPh(state.getPhValue(),
                 Physics.naturalPh(state.getPondTime()), dtHours, phNoise));
 
         // 氨氮：辅助水质指标，只影响展示与建议，不参与增氧决策
-        double ammoniaNoise = random.nextGaussian() * 0.002;
+        double ammoniaNoise = random.nextGaussian() * 0.002 * noiseScale;
         state.setAmmonia(Physics.nextAmmonia(state.getAmmonia(), temperature, nextDo,
                 dtHours, ammoniaNoise));
 
@@ -97,7 +101,7 @@ public class SimulationEngine {
         if(predictMinutes>0){
             PondSnapshot current = buildSnapshot();
             predictedMin=DoPredictor.predictMin(current.currentDo(),current.pondTime(),
-                    current.aeratorOn(),simParams,predictMinutes);
+                    current.aeratorOn(),current.speed(),simParams,predictMinutes);
         }
         List<SimEvent> events = new ArrayList<>(1);
         Decision decision = decider.decide(buildSnapshot(), strategyParams, predictedMin);
@@ -238,6 +242,7 @@ public class SimulationEngine {
             // 接着历史最后一个点继续跑：否则重启后溶氧会跳回初始值 6.0，曲线上出现断崖
             if(!points.isEmpty()){
                 DoPoint last=points.get(points.size()-1);
+                persistedThrough = last;
                 state.setDoValue(last.doValue());
                 state.setTemperature(last.temperature());
                 state.setPhValue(last.ph());
@@ -248,6 +253,19 @@ public class SimulationEngine {
         }finally{
             lock.unlock();
         }
+    }
+
+    List<DoPoint> unpersistedSamples() {
+        lock.lock();
+        try {
+            return history.after(persistedThrough);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    void markPersisted(DoPoint last) {
+        persistedThrough = last;
     }
 
     public int getHistorySize() {
@@ -272,7 +290,7 @@ public class SimulationEngine {
         PondSnapshot current = snapshot;
         return DoPredictor.predict(
                 current.currentDo(), current.pondTime(), current.elapsedMinutes(),
-                current.aeratorOn(), simParams, minutesAhead);
+                current.aeratorOn(), current.speed(), simParams, minutesAhead);
     }
     //返回增氧策略的配置参数
     public StrategyParams getStrategyParams() {
@@ -408,6 +426,7 @@ public class SimulationEngine {
             LocalDateTime startTime = LocalDate.now().atStartOfDay();
             state.reset(startTime, INITIAL_DO, Physics.waterTemperature(startTime, simParams));
             history.clear();
+            persistedThrough = null;
             snapshot = buildSnapshot();
             return snapshot;
         } finally {

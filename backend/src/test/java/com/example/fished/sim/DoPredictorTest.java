@@ -36,6 +36,19 @@ class DoPredictorTest {
     }
 
     @Test
+    @DisplayName("开环预测按传入档位计算，兼容旧签名仍使用一档")
+    void predictionUsesRequestedGear() {
+        List<DoPoint> gearOne = DoPredictor.predict(4.0, NOON, 0, true, 1, PARAMS, 60);
+        List<DoPoint> gearFour = DoPredictor.predict(4.0, NOON, 0, true, 4, PARAMS, 60);
+        List<DoPoint> legacy = DoPredictor.predict(4.0, NOON, 0, true, PARAMS, 60);
+
+        assertTrue(gearFour.get(59).doValue() > gearOne.get(59).doValue());
+        assertEquals(gearOne, legacy);
+        assertThrows(IllegalArgumentException.class,
+                () -> DoPredictor.predict(4, NOON, 0, true, 5, PARAMS, 60));
+    }
+
+    @Test
     @DisplayName("夜里关着增氧机，4小时后必然比现在低")
     void fallsOvernightWithoutAeration() {
         List<DoPoint> points = DoPredictor.predict(9.0, EVENING, 0L, false, PARAMS, 240);

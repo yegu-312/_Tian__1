@@ -10,9 +10,9 @@ import java.util.Map;
 /**
  * 溶氧预测精度的滚动回测。
  * <p>
- * 在历史曲线上每隔 stride 分钟取一个起点，只用起点时刻的溶氧和「实际发生过的增氧机开关」，
- * 按物理模型逐分钟外推 h 分钟，与 h 分钟后的实测值对比，得到 MAE / RMSE / MAPE。
- * 同时给出朴素基线「溶氧保持不变」的 MAE，用来说明模型确实有预测能力。
+ * 同时报出两种历史回放口径。已知开关回放在推进中使用未来实际开关记录，主要评价物理模型拟合。
+ * 开环回放只使用起点时已知开关与档位，并在整段预测中保持不变，作为不读取未来控制轨迹的对照。
+ * 两者都属于历史回放，不等同于包含真实未来天气和控制策略的线上预测准确率。
  * 纯计算，不依赖 Spring 与数据库。
  */
 public final class PredictionEvaluator {
@@ -21,13 +21,16 @@ public final class PredictionEvaluator {
     }
 
     public record HorizonScore(int horizonMinutes, int samples, double mae, double rmse,
-                               double mape, double persistenceMae) {
+                               double mape, double persistenceMae, double openLoopMae,
+                               double openLoopRmse, double openLoopMape) {
     }
 
     public record Pair(LocalDateTime time, double actual, double predicted) {
     }
 
-    public record Report(List<HorizonScore> scores, int seriesHorizon, List<Pair> series) {
+    public record Report(List<HorizonScore> scores, int seriesHorizon, List<Pair> series,
+                         List<Pair> openLoopSeries,
+                         String validationNote) {
     }
 
     public static Report evaluate(List<DoPoint> history, SimParams sim, int gear,
@@ -41,32 +44,47 @@ public final class PredictionEvaluator {
         for (int h : horizons) maxHorizon = Math.max(maxHorizon, h);
 
         Acc[] acc = new Acc[horizons.length];
-        for (int k = 0; k < horizons.length; k++) acc[k] = new Acc();
+        Acc[] openLoopAcc = new Acc[horizons.length];
+        for (int k = 0; k < horizons.length; k++) {
+            acc[k] = new Acc();
+            openLoopAcc[k] = new Acc();
+        }
         List<Pair> series = new ArrayList<>();
+        List<Pair> openLoopSeries = new ArrayList<>();
 
         for (int i = 0; i < points.size(); i += stride) {
             DoPoint origin = points.get(i);
             LocalDateTime t0 = minute(origin.pondTime());
             double value = origin.doValue();
-            boolean on = origin.aeratorOn();
+            double openLoopValue = origin.doValue();
+            boolean observedAction = origin.aeratorOn();
+            boolean fixedAction = origin.aeratorOn();
             LocalDateTime t = t0;
             for (int m = 1; m <= maxHorizon; m++) {
-                value = AeratorScheduler.step(value, t, on, gear, sim);
+                value = AeratorScheduler.step(value, t, observedAction, gear, sim);
+                openLoopValue = AeratorScheduler.step(openLoopValue, t, fixedAction, gear, sim);
                 t = t.plusMinutes(1);
                 DoPoint actual = byMinute.get(t);
-                // 外推时使用实际发生的开关状态，评价的是模型本身而不是控制策略
-                if (actual != null) on = actual.aeratorOn();
+                // 更新下一分钟已知轨迹回放动作。开环动作始终锁定起点状态。
+                if (actual != null) observedAction = actual.aeratorOn();
                 for (int k = 0; k < horizons.length; k++) {
                     if (horizons[k] != m || actual == null) continue;
                     acc[k].add(actual.doValue(), value, origin.doValue());
-                    if (m == seriesHorizon) series.add(new Pair(t, round2(actual.doValue()), round2(value)));
+                    openLoopAcc[k].add(actual.doValue(), openLoopValue, origin.doValue());
+                    if (m == seriesHorizon) {
+                        series.add(new Pair(t, round2(actual.doValue()), round2(value)));
+                        openLoopSeries.add(new Pair(t, round2(actual.doValue()), round2(openLoopValue)));
+                    }
                 }
             }
         }
 
         List<HorizonScore> scores = new ArrayList<>(horizons.length);
-        for (int k = 0; k < horizons.length; k++) scores.add(acc[k].score(horizons[k]));
-        return new Report(scores, seriesHorizon, series);
+        for (int k = 0; k < horizons.length; k++) {
+            scores.add(acc[k].score(horizons[k], openLoopAcc[k]));
+        }
+        return new Report(scores, seriesHorizon, series, openLoopSeries,
+                "已知开关回放使用历史采样中之后记录的开关状态，档位按当前档位估算；开环回放保持起点开关状态与当前档位。两者均为项目仿真历史回放，未验证盲知未来天气及控制策略的线上预测准确率。");
     }
 
     private static LocalDateTime minute(LocalDateTime time) {
@@ -101,10 +119,12 @@ public final class PredictionEvaluator {
             }
         }
 
-        HorizonScore score(int horizon) {
-            if (n == 0) return new HorizonScore(horizon, 0, 0, 0, 0, 0);
+        HorizonScore score(int horizon, Acc openLoop) {
+            if (n == 0) return new HorizonScore(horizon, 0, 0, 0, 0, 0, 0, 0, 0);
             return new HorizonScore(horizon, n, round3(abs / n), round3(Math.sqrt(sq / n)),
-                    pctN == 0 ? 0 : round3(pct / pctN * 100), round3(naive / n));
+                    pctN == 0 ? 0 : round3(pct / pctN * 100), round3(naive / n),
+                    round3(openLoop.abs / openLoop.n), round3(Math.sqrt(openLoop.sq / openLoop.n)),
+                    openLoop.pctN == 0 ? 0 : round3(openLoop.pct / openLoop.pctN * 100));
         }
     }
 }

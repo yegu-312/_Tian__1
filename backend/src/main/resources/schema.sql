@@ -98,6 +98,25 @@ CREATE TABLE IF NOT EXISTS `alert` (
     KEY `idx_status_level` (`status`,`level`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- 告警演变。一次原子 ALTER 同时适用于新库及历史库，旧事件没有复测依据，保留 NULL。
+SET @alert_episode_ddl = IF(EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'alert' AND column_name = 'episode_id'
+), 'SELECT 1',
+   'ALTER TABLE alert
+      ADD COLUMN episode_id CHAR(36) DEFAULT NULL,
+      ADD COLUMN trigger_value DECIMAL(10,3) DEFAULT NULL,
+      ADD COLUMN recovered_pond_time DATETIME DEFAULT NULL,
+      ADD COLUMN recovered_value DECIMAL(10,3) DEFAULT NULL,
+      ADD COLUMN recovery_seconds BIGINT DEFAULT NULL,
+      ADD COLUMN handled_at DATETIME DEFAULT NULL,
+      ADD COLUMN handled_by VARCHAR(64) DEFAULT NULL,
+      ADD COLUMN handling_note VARCHAR(255) DEFAULT NULL,
+      ADD UNIQUE KEY uk_alert_episode (episode_id)');
+PREPARE alert_episode FROM @alert_episode_ddl;
+EXECUTE alert_episode;
+DEALLOCATE PREPARE alert_episode;
+
 CREATE TABLE IF NOT EXISTS `aerator_log` (
     `id` bigint NOT NULL AUTO_INCREMENT,
     `pond_id` bigint NOT NULL DEFAULT '1',
@@ -123,6 +142,22 @@ CREATE TABLE IF NOT EXISTS `electricity_price` (
     `is_deleted` tinyint NOT NULL DEFAULT '0',
     PRIMARY KEY (`id`),
     KEY `idx_pond` (`pond_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ---------------------------------------------------------------------------
+-- 电费计价快照。改电价、额定功率或增氧档位时只追加版本，既有账单不被重算。
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `electricity_setting_version` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    `pond_id` bigint NOT NULL,
+    `effective_at` datetime NOT NULL COMMENT '鱼塘时间中的计价生效点',
+    `power_kw` decimal(7,2) NOT NULL COMMENT '增氧机额定功率',
+    `gear` int NOT NULL COMMENT '档位',
+    `periods_json` text NOT NULL COMMENT '此版本完整峰平谷电价区间',
+    `estimated` tinyint NOT NULL DEFAULT 0 COMMENT '历史参数是否为估算补齐',
+    `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '版本写入的现实时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_electricity_version_pond_time` (`pond_id`, `effective_at`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS `operation_log` (

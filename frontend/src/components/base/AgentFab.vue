@@ -3,7 +3,8 @@
  * 右下角悬浮入口，聊天式交互，流式输出。
  * 特别擅长：结合分时电价与增氧档位给出省电建议。
  */
-import { nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { usePondStore } from '@/stores/pond'
 import { agentApi, type AgentEvent, type AgentPendingAction } from '@/api'
 import AppIcon from '@/components/base/AppIcon.vue'
@@ -20,7 +21,7 @@ interface Msg {
   content: string
   tools?: ToolStep[]
   /** 写操作需要用户确认；resolved 后按钮消失 */
-  action?: AgentPendingAction & { state: 'pending' | 'running' | 'confirmed' | 'rejected' }
+  action?: AgentPendingAction & { state: 'pending' | 'running' | 'confirmed' | 'rejected' | 'uncertain' }
   error?: boolean
 }
 
@@ -35,12 +36,37 @@ const readyTip = ref('')
 
 const bodyEl = ref<HTMLElement | null>(null)
 
-const suggestions = [
-  '帮我全面体检这口塘',
-  '现在开几档增氧最省电？',
-  '当前溶氧多少，安全吗？',
-  '今天哪个时段电价最低？',
-]
+const route = useRoute()
+const suggestions = computed(() => [
+  route.name === 'alerts' ? '最近一次告警是什么原因？对照设备动作和恢复记录。' : '结合孪生解释当前风险和未来一小时溶氧走势',
+  '对比基线与智能调度，今天怎么增氧更省电？',
+  '如果高温高密度，调度方案还安全吗？',
+  '回测有多少样本，预测值能信到什么程度？',
+])
+watch(() => pondStore.activeId, () => {
+  messages.value = []
+  input.value = ''
+})
+const hasPending = computed(() => messages.value.some(m => m.action?.state === 'pending'))
+async function brief(scenario: 'current' | 'summer') {
+  const id = pondStore.activeId
+  if (!id || sending.value) return
+  sending.value = true
+  push({ role: 'user', content: scenario === 'current' ? '当前塘口值守简报' : '高温高密度情景推演' })
+  try {
+    const content = await agentApi.brief(id, scenario)
+    if (pondStore.activeId === id) push({ role:'assistant', content })
+  } catch (e) {
+    if (pondStore.activeId === id) push({ role:'assistant', content: e instanceof Error ? e.message : '简报生成失败', error:true })
+  } finally { sending.value = false }
+}
+async function reset() {
+  try {
+    await agentApi.reset()
+    messages.value = []
+    await checkStatus()
+  } catch (e) { push({role:'assistant',content: String(e),error:true}) }
+}
 
 function toggle() {
   open.value = !open.value
@@ -67,7 +93,7 @@ function sendPreset(text: string) {
 
 async function send() {
   const text = input.value.trim()
-  if (!text || sending.value) return
+  if (!text || sending.value || hasPending.value || !ready.value) return
   input.value = ''
   push({ role: 'user', content: text })
 
@@ -80,8 +106,17 @@ async function runStream(start: (onEvent: (event: AgentEvent) => void) => Promis
   push({ role: 'assistant', content: '', tools: [] })
   const assistant = messages.value[messages.value.length - 1]
 
+  let completed = false
+  let executed = false
   try {
-    await start((event) => applyEvent(assistant, event))
+    await start((event) => {
+      applyEvent(assistant, event)
+      if (event.event === 'done') {
+        completed = true
+        executed = event.data.reason === 'executed'
+      }
+    })
+    if (!completed && !assistant.error) throw new Error('连接中断，请核对最新状态。')
     if (!assistant.content && !assistant.action && !assistant.error) assistant.content = '（无回复）'
   } catch (e) {
     assistant.error = true
@@ -90,6 +125,7 @@ async function runStream(start: (onEvent: (event: AgentEvent) => void) => Promis
     sending.value = false
     scrollToBottom()
   }
+  return executed
 }
 
 function applyEvent(msg: Msg, event: AgentEvent) {
@@ -126,8 +162,8 @@ function applyEvent(msg: Msg, event: AgentEvent) {
 async function confirmAction(msg: Msg) {
   const action = msg.action!
   action.state = 'running'
-  await runStream((onEvent) => agentApi.confirm(action.id, onEvent))
-  action.state = 'confirmed'
+  const executed = await runStream((onEvent) => agentApi.confirm(action.id, onEvent))
+  action.state = executed ? 'confirmed' : 'uncertain'
 }
 
 async function rejectAction(msg: Msg) {
@@ -146,7 +182,7 @@ async function checkStatus() {
   try {
     const status = await agentApi.status()
     ready.value = status.enabled && status.configured
-    if (!ready.value) readyTip.value = 'AI 助手未就绪'
+    readyTip.value = ready.value ? '' : '模型未配置，可使用本地简报'
   } catch {
     ready.value = false
     readyTip.value = 'AI 助手服务不可用'
@@ -171,17 +207,23 @@ onMounted(checkStatus)
           <div class="agent-head-icon"><AppIcon name="gauge" :size="16" /></div>
           <div class="grow">
             <div class="agent-title">智能助手</div>
-            <div class="agent-sub">{{ ready ? '结合电价与档位，帮你省电' : readyTip }}</div>
+            <div class="agent-sub">{{ pondStore.activeName }} · {{ ready ? 'DeepSeek' : readyTip }}</div>
           </div>
+          <button class="clear" :disabled="sending" @click="reset">新对话</button>
         </div>
-
+        <div v-if="pondStore.activeId" class="briefs">
+          <button class="agent-chip" :disabled="sending" @click="brief('current')">值守简报</button>
+          <button class="agent-chip" :disabled="sending" @click="brief('summer')">高温推演</button>
+          <RouterLink v-if="route.name!=='twin'" :to="{path:'/twin',query:{pondId:pondStore.activeId}}">看孪生 ›</RouterLink>
+          <RouterLink v-else to="/smart">看调度 ›</RouterLink>
+        </div>
         <div ref="bodyEl" class="agent-body">
           <div v-if="!messages.length" class="agent-welcome">
             <div class="agent-welcome-title">我是你的鱼塘助手</div>
             <p class="agent-welcome-desc">
-              可以问我溶氧、水温、告警，也可以让我结合分时电价算算开几档增氧最划算。
+              上方简报与推演在本地计算。自由提问会将问题和所需业务数据发送给 DeepSeek，设备操作需另行确认。
             </p>
-            <div class="agent-suggestions">
+            <div v-if="ready" class="agent-suggestions">
               <button
                 v-for="s in suggestions"
                 :key="s"
@@ -212,7 +254,7 @@ onMounted(checkStatus)
                   <button type="button" class="btn btn-sm" :disabled="sending" @click="rejectAction(m)">取消</button>
                 </div>
                 <span v-else class="agent-action-state">
-                  {{ { running: '处理中…', confirmed: '已确认执行', rejected: '已取消' }[m.action.state] }}
+                  {{ { running: '处理中…', confirmed: '已确认执行', rejected: '已取消', uncertain: '未确认成功，请核对实际状态' }[m.action.state] }}
                 </span>
               </div>
             </div>
@@ -228,10 +270,10 @@ onMounted(checkStatus)
             v-model="input"
             class="agent-textarea"
             rows="1"
-            placeholder="问点什么，比如：现在开几档省电？"
+            :disabled="!ready || hasPending" :placeholder="hasPending ? '请先确认或取消操作' : ready ? '说说你想了解的塘口问题…' : '模型不可用，可使用本地简报'"
             @keydown.enter.exact.prevent="send"
           />
-          <button class="btn btn-primary btn-sm" :disabled="sending || !input.trim()" @click="send">
+          <button class="btn btn-primary btn-sm" aria-label="发送消息" :disabled="!ready || hasPending || sending || !input.trim()" @click="send">
             <AppIcon name="play" :size="13" />
           </button>
         </div>
@@ -241,6 +283,11 @@ onMounted(checkStatus)
 </template>
 
 <style scoped>
+.clear { background:transparent; color:inherit; border:1px solid currentColor; padding:4px 8px; border-radius:8px; cursor:pointer; white-space:nowrap }
+.briefs { display:flex; align-items:center; gap:6px; padding:10px 12px; color:var(--primary-strong); font-size:12px; flex-wrap:wrap }
+.briefs a { margin-left:auto }
+.agent-panel { color:var(--ink); text-align:left; font-size:14px }
+
 .agent-fab {
   position: fixed;
   right: 22px;
@@ -272,9 +319,9 @@ onMounted(checkStatus)
 }
 
 .agent-panel {
-  width: 360px;
+  width: 410px;
   max-width: calc(100vw - 32px);
-  height: 520px;
+  height: 620px;
   max-height: calc(100vh - 120px);
   display: flex;
   flex-direction: column;

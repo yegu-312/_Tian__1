@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { usePondStore } from '@/stores/pond'
 import { useUiStore } from '@/stores/ui'
@@ -60,9 +60,15 @@ function fill(electricity: Electricity) {
 async function load() {
   loading.value = true
   try {
+    if (activeId.value == null) {
+      data.value = null
+      cost.value = null
+      return
+    }
+    const pondId = activeId.value
     const [electricity, costData] = await Promise.all([
-      electricityApi.get(),
-      electricityApi.cost(activeId.value ?? undefined),
+      electricityApi.get(pondId),
+      electricityApi.cost(pondId),
     ])
     fill(electricity)
     cost.value = costData
@@ -80,7 +86,7 @@ async function save() {
   }
   saving.value = true
   try {
-    const updated = await electricityApi.update(draft.value)
+    const updated = await electricityApi.update(activeId.value!, draft.value)
     fill(updated)
     ui.success('电价时段已保存')
   } catch (e) {
@@ -90,13 +96,17 @@ async function save() {
   }
 }
 
-onMounted(load)
+watch(activeId, () => void load(), { immediate: true })
 </script>
 
 <template>
   <div v-if="loading && !data" class="card"><div class="empty">加载电价…</div></div>
 
   <div v-else class="page">
+    <div class="small muted">
+      当前鱼塘：{{ pondStore.activePond?.pondName ?? '—' }}。电量和电费按开关日志、额定功率、档位与分时电价估算，非电表实测。
+      <span v-if="cost?.legacyParametersEstimated">历史档位或费率未知，部分区间按首次可用配置估算。</span>
+    </div>
     <div class="grid grid-4">
       <article class="stat">
         <div class="stat-label"><AppIcon name="bolt" :size="13" /> 当前时段</div>

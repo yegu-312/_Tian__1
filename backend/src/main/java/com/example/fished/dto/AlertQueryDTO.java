@@ -14,6 +14,12 @@ public class AlertQueryDTO {
     private Integer size=10;
 
     private Long pondId;
+    @Min(1)
+    private Long alertId;
+    private Boolean handled;
+    private String keyword;
+    private String city;
+    private String county;
     private String level;
     private String status;
     private String alertType;

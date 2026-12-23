@@ -176,8 +176,9 @@ export function accuracyOption(report: PredictionReport): EChartsOption {
     },
     yAxis: { type: 'value', name: 'mg/L', scale: true, axisLabel: { color: chartColors.axis }, splitLine: { lineStyle: { color: chartColors.grid } } },
     series: [
-      { name: '实测', type: 'line', showSymbol: false, data: report.series.map((p) => p.actual), lineStyle: { width: 2, color: chartColors.history }, itemStyle: { color: chartColors.history } },
-      { name: `提前 ${report.seriesHorizon} 分钟预测`, type: 'line', showSymbol: false, data: report.series.map((p) => p.predicted), lineStyle: { width: 2, type: 'dashed', color: chartColors.prediction }, itemStyle: { color: chartColors.prediction } },
+      { name: '仿真历史', type: 'line', showSymbol: false, data: report.series.map((p) => p.actual), lineStyle: { width: 2, color: chartColors.history }, itemStyle: { color: chartColors.history } },
+      { name: `已知开关回放 · ${report.seriesHorizon} 分钟`, type: 'line', showSymbol: false, data: report.series.map((p) => p.predicted), lineStyle: { width: 2, type: 'dashed', color: chartColors.prediction }, itemStyle: { color: chartColors.prediction } },
+      { name: '开环固定开关预测', type: 'line', showSymbol: false, data: report.openLoopSeries.map((p) => p.predicted), lineStyle: { width: 1.6, type: 'dotted', color: chartColors.on }, itemStyle: { color: chartColors.on } },
     ],
   }
 }

@@ -5,6 +5,7 @@ import com.example.fished.common.Result;
 import com.example.fished.common.enums.OperationActionEnum;
 import com.example.fished.common.enums.OperationModuleEnum;
 import com.example.fished.service.OperationLogService;
+import com.example.fished.service.ElectricityPriceService;
 import com.example.fished.sim.PondManager;
 import com.example.fished.sim.PondSnapshot;
 import com.example.fished.sim.SimulationEngine;
@@ -20,9 +21,12 @@ public class ClockController {
     private static final String DEFAULT_OPERATOR = "admin";
     private final PondManager pondManager;
     private final OperationLogService operationLogService;
-    public ClockController(PondManager pondManager, OperationLogService operationLogService) {
+    private final ElectricityPriceService electricityPriceService;
+    public ClockController(PondManager pondManager, OperationLogService operationLogService,
+                           ElectricityPriceService electricityPriceService) {
         this.pondManager = pondManager;
         this.operationLogService = operationLogService;
+        this.electricityPriceService = electricityPriceService;
     }
     private static String operatorOf(String header){
         return StringUtils.hasText(header) ? header : DEFAULT_OPERATOR;
@@ -54,7 +58,11 @@ public class ClockController {
                                       @RequestParam int speed,
                                       @RequestHeader(value="X-Operator",required=false)String operator){
 
-        PondSnapshot snapshot = pondManager.requireEngine(pondId).setSpeed(speed);
+        SimulationEngine engine = pondManager.requireEngine(pondId);
+        PondSnapshot before = engine.getSnapshot();
+        electricityPriceService.assertChangeAllowed(pondId);
+        PondSnapshot snapshot = engine.setSpeed(speed);
+        electricityPriceService.recordGearChange(pondId, before.speed(), snapshot.speed(), operatorOf(operator));
         operationLogService.record(OperationModuleEnum.CLOCK, OperationActionEnum.SPEED,
                 "鱼塘#" + pondId + " 倍速改为 ×" + speed, operatorOf(operator));
         return Result.success(snapshot);
@@ -73,6 +81,9 @@ public class ClockController {
         }
         SimulationEngine engine = pondManager.requireEngine(pondId);
         PondSnapshot before = engine.getSnapshot();//修改前时间
+        if (pondTime.isBefore(before.pondTime())) {
+            throw new BusinessException("设置时间不能早于当前鱼塘时间，以免覆盖历史计费区间");
+        }
         PondSnapshot snapshot = engine.setPondTime(pondTime);//当前时间
         operationLogService.record(OperationModuleEnum.CLOCK, OperationActionEnum.SET_TIME,
                 "鱼塘#" + pondId + " 鱼塘时间 " + before.pondTime() + " → " + snapshot.pondTime(), operatorOf(operator));

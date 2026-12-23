@@ -77,8 +77,9 @@ export const aeratorApi = {
 }
 
 export const electricityApi = {
-  get: () => http.get<Electricity>('/electricity'),
-  update: (periods: PricePeriod[]) => http.put<Electricity>('/electricity', { periods }),
+  get: (pondId?: number) => http.get<Electricity>('/electricity', { params: { pondId } }),
+  update: (pondId: number, periods: PricePeriod[]) =>
+    http.put<Electricity>('/electricity', { periods }, { params: { pondId } }),
   cost: (pondId?: number) => http.get<ElectricityCost>('/electricity/cost', { params: { pondId } }),
 }
 
@@ -91,9 +92,15 @@ export const alertApi = {
       status?: string
       alertType?: string
       pondId?: number
+      alertId?: number
+      handled?: boolean
+      keyword?: string
+      city?: string
+      county?: string
     } = {},
   ) => http.get<PageResult<Alert>>('/alert/list', { params }),
   ack: (id: number) => http.put<void>(`/alert/ack/${id}`),
+  handle: (id: number, handlingNote: string) => http.post<void>(`/alert/${id}/handle`, { handlingNote }),
 }
 
 /** 换水处置：同时稀释溶氧 / pH / 氨氮 */

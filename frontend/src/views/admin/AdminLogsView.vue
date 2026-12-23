@@ -41,6 +41,7 @@ const actions = [
   ['speed', '调整倍速'],
   ['set_time', '设置鱼塘时间'],
   ['ack', '确认告警'],
+  ['handle_alert', '记录告警处置'],
   ['exchange_water', '换水'],
   ['adjust_water', '调水'],
 ] as const

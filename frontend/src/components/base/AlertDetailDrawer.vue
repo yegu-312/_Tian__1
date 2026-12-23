@@ -87,7 +87,12 @@ const location = computed(() => {
           <div><span>鱼塘时间</span><strong>{{ dateTime(alert.pondTime) }}</strong></div>
           <div><span>确认人</span><strong>{{ alert.ackBy || '尚未确认' }}</strong></div>
           <div v-if="alert.ackTime"><span>确认时间</span><strong>{{ dateTime(alert.ackTime) }}</strong></div>
+          <div v-if="alert.recoveredPondTime"><span>恢复时间</span><strong>{{ dateTime(alert.recoveredPondTime) }}</strong></div>
+          <div v-if="alert.recoverySeconds != null"><span>持续时长</span><strong>{{ Math.round(alert.recoverySeconds / 60) }} 分钟</strong></div>
+          <div v-if="alert.handledBy"><span>处置人</span><strong>{{ alert.handledBy }}</strong></div>
+          <div v-if="alert.handledAt"><span>处置时间</span><strong>{{ dateTime(alert.handledAt) }}</strong></div>
         </div>
+        <p v-if="alert.handlingNote" class="handling-note">处置记录：{{ alert.handlingNote }}</p>
       </section>
     </template>
 

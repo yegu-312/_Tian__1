@@ -26,6 +26,10 @@ public record SmartScheduleVO(
         double savingRatio,
         /** 电价感知方案不占优时回退为基线方案，节省比例为 0 */
         boolean fallback,
+        boolean feasible,
+        String decision,
+        int selectedGear,
+        List<AeratorScheduler.Candidate> candidates,
         AeratorScheduler.Summary baseline,
         AeratorScheduler.Summary smart,
         List<AeratorScheduler.Slot> slots,

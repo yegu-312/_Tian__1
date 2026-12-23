@@ -29,6 +29,14 @@ export const usePondStore = defineStore('pond', () => {
   const activePonds = computed(() => ponds.value.filter((p) => p.lifecycle === 'active'))
   const hasActivePonds = computed(() => activePonds.value.length > 0)
 
+  /** 显式链接必须精确匹配当前账号的在养塘。仅无参数直达时按上次选择、首口在养塘回落。 */
+  function resolveActivePond(queryId: unknown): Pond | null {
+    if (queryId !== undefined) {
+      return activePonds.value.find((pond) => String(pond.id) === queryId) ?? null
+    }
+    return activePond.value?.lifecycle === 'active' ? activePond.value : activePonds.value[0] ?? null
+  }
+
   function persistActive(id: number | null) {
     activeId.value = id
     try {
@@ -92,6 +100,7 @@ export const usePondStore = defineStore('pond', () => {
     hasPonds,
     activePonds,
     hasActivePonds,
+    resolveActivePond,
     load,
     select,
     selectCompare,

@@ -58,8 +58,7 @@ public class DeepSeekLlmClient implements LlmClient {
                 .exchange((req, res) -> {
                     int status = res.getStatusCode().value();
                     if (status < 200 || status >= 300) {
-                        String errorBody = readAll(res.getBody());
-                        log.warn("DeepSeek 调用失败：HTTP {}，响应 {}", status, abbreviate(errorBody));
+                        log.warn("DeepSeek 调用失败：HTTP {}", status);
                         throw new AgentException(friendlyStatus(status));
                     }
                     if (!properties.isStream()) {
@@ -73,6 +72,7 @@ public class DeepSeekLlmClient implements LlmClient {
         ObjectNode root = mapper.createObjectNode();
         root.put("model", properties.getModel());
         root.put("stream", properties.isStream());
+        root.putObject("thinking").put("type", "disabled");
         root.put("temperature", properties.getTemperature());
         root.put("max_tokens", Math.max(64, properties.getMaxTokens()));
 
@@ -177,21 +177,6 @@ public class DeepSeekLlmClient implements LlmClient {
         String finishReason = choice.path("finish_reason").asText(
                 calls.isEmpty() ? "stop" : "tool_calls");
         return new LlmModels.LlmResult(content, List.copyOf(calls), finishReason);
-    }
-
-    private static String readAll(InputStream input) {
-        try (InputStream in = input) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (Exception e) {
-            return "";
-        }
-    }
-
-    private static String abbreviate(String text) {
-        if (text == null) {
-            return "";
-        }
-        return text.length() <= 300 ? text : text.substring(0, 300);
     }
 
     private static String friendlyStatus(int status) {
