@@ -10,9 +10,12 @@ import type {
   OperationLog,
   PageResult,
   PondApply,
+  RegionOverview,
 } from './types'
 
 export const adminApi = {
+  region: (params: { city?: string; county?: string; pondId?: number }) =>
+    http.get<RegionOverview>('/admin/region-overview', { params }),
   stats: () => http.get<AdminStats>('/admin/stats'),
 
   users: (params: {

@@ -687,3 +687,24 @@ export interface PredictionReport {
   seriesHorizon: number
   series: { time: string; actual: number; predicted: number }[]
 }
+
+export interface RegionStats {
+  approved: number
+  pendingCreate: number
+  pendingDispose: number
+  urgent: number
+  warn: number
+  info: number
+  areaMu: number
+  running: number
+  reporting: number
+  avgDo: number | null
+}
+export interface RegionOverview {
+  totals: RegionStats
+  children: Record<string, RegionStats>
+  trend: { time: string; value: number; count: number }[]
+  options: { pondId: number; pondName: string }[]
+  weatherPondId: number | null
+  asOf: string
+}

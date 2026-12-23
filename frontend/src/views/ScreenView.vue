@@ -2,16 +2,16 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import dayjs from 'dayjs'
-import { monitorApi, pondApi } from '@/api/farm'
+import { mapStat, regionFor } from '@/utils/regionOverview'
 import { weatherApi } from '@/api/weather'
 import { adminApi } from '@/api/admin'
 import { useAuthStore } from '@/stores/auth'
-import type { Alert, Pond, PondApply, PondRealtime, Weather } from '@/api/types'
+import type { Alert, RegionOverview, PondApply, Weather } from '@/api/types'
 import type { EChartsOption } from 'echarts'
 import { num } from '@/utils/format'
-import { aggregateRegions, belongsToRegion, type RegionItem, type RegionStat } from '@/utils/screenRegions'
+import { type RegionStat } from '@/utils/screenRegions'
 import { scaleBarLength } from '@/utils/screenGeo'
-import { allRegionFeatures, jiangxiGeo, loadCityGeo, type GeoCollection } from '@/assets/geo'
+import { jiangxiGeo, loadCityGeo, type GeoCollection } from '@/assets/geo'
 import TechPanel from '@/components/screen/TechPanel.vue'
 import ScreenMap from '@/components/screen/ScreenMap.vue'
 import EChart from '@/components/base/EChart.vue'
@@ -20,65 +20,31 @@ import AppIcon from '@/components/base/AppIcon.vue'
 const router = useRouter()
 const auth = useAuthStore()
 
-const ponds = ref<Pond[]>([])
-const compare = ref<PondRealtime[]>([])
-const alerts = ref<Alert[]>([])
-const applications = ref<PondApply[]>([])
+const data = ref<RegionOverview>()
+const alertList = ref<Alert[]>([])
+const applyList = ref<PondApply[]>([])
+const failure = ref('')
+const initial = regionFor(router.currentRoute.value.query.city)
 const now = ref(dayjs())
 const weather = ref<Weather | null>(null)
-const selectedStat = ref<RegionStat | null>(null)
-const mapLevel = ref<'province' | 'city'>('province')
-const selectedCityCode = ref<string | null>(null)
-const selectedCountyCode = ref<string | null>(null)
+const mapLevel = ref<'province' | 'city'>(initial ? 'city' : 'province')
+const selectedCityCode = ref<string | null>(initial ? String(initial.city.adcode) : null)
 const hover = ref<{ stat: RegionStat; x: number; y: number } | null>(null)
 const mapKmPerPixel = ref<number | null>(null)
-const trendPondId = ref<string | number>('all')
+
 
 let timer: number | null = null
 let clockTimer: number | null = null
 
-const pondById = computed(() => new Map(ponds.value.map((pond) => [pond.id, pond])))
-const pondAddress = (pondId: number) => pondById.value.get(pondId)?.addressRegion ?? null
 const shortTime = (value: string | null) => (value ? dayjs(value).format('MM-DD HH:mm') : '—')
 
-const approvedPonds = computed(
-  () => ponds.value.filter((pond) => pond.lifecycle === 'active' || pond.lifecycle == null),
-)
-const pendingApplications = computed(() => applications.value.filter((a) => a.status === 'pending'))
-const pendingCreates = computed(() => pendingApplications.value.filter((a) => a.applyType === 'create'))
-const pendingDisposes = computed(() => pendingApplications.value.filter((a) => a.applyType === 'dispose'))
-const pendingAlerts = computed(() => alerts.value.filter((a) => a.status === 'pending'))
-const warningAlerts = computed(() => pendingAlerts.value)
-
-const selectedCode = computed(() => selectedCountyCode.value ?? selectedCityCode.value)
+const selectedCode = selectedCityCode
 const selectedCityName = computed(
   () => jiangxiGeo.features.find((f) => String(f.properties.adcode) === selectedCityCode.value)?.properties.name,
 )
-const selectedCountyName = computed(
-  () => allRegionFeatures.find((f) => String(f.properties.adcode) === selectedCountyCode.value)?.properties.name,
-)
-const scopeLabel = computed(() => selectedCountyName.value ?? selectedCityName.value ?? '江西省')
+const scopeLabel = computed(() => selectedCityName.value ?? '江西省')
 const userLabel = computed(() => auth.displayName.split('·').pop() || auth.displayName)
 const userInitial = computed(() => userLabel.value.slice(0, 1))
-const inScope = (address: string | null) =>
-  !selectedCode.value || belongsToRegion(address, selectedCode.value, allRegionFeatures)
-
-const scopedApprovedPonds = computed(() => approvedPonds.value.filter((pond) => inScope(pond.addressRegion)))
-const scopedPendingCreates = computed(() => pendingCreates.value.filter((a) => inScope(a.addressRegion)))
-const scopedPendingDisposes = computed(() => pendingDisposes.value.filter((a) => inScope(a.addressRegion)))
-const scopedAlerts = computed(() => alerts.value.filter((a) => inScope(pondAddress(a.pondId))))
-const scopedPendingAlerts = computed(() => scopedAlerts.value.filter((a) => a.status === 'pending'))
-const scopedWarningAlerts = computed(() => scopedPendingAlerts.value)
-const scopedPondIds = computed(() => new Set(scopedApprovedPonds.value.map((pond) => pond.id)))
-const scopedCompare = computed(() => compare.value.filter((item) => scopedPondIds.value.has(item.pondId)))
-
-const regionItems = computed<RegionItem[]>(() => [
-  ...approvedPonds.value.map((pond) => ({ address: pond.addressRegion, approved: true })),
-  ...pendingCreates.value.map((a) => ({ address: a.addressRegion, pendingCreate: true })),
-  ...pendingDisposes.value.map((a) => ({ address: a.addressRegion, pendingDispose: true })),
-  ...warningAlerts.value.map((a) => ({ address: pondAddress(a.pondId), warning: true })),
-])
-
 const currentGeo = ref<GeoCollection>(jiangxiGeo)
 const currentMapName = ref('jiangxi')
 let geoRequest = 0
@@ -101,20 +67,13 @@ watch(
   { immediate: true },
 )
 
-const mapStats = computed(() => aggregateRegions(currentGeo.value.features, regionItems.value, allRegionFeatures))
+const mapStats = computed(() => currentGeo.value.features.map(f => mapStat(f, data.value?.children[f.properties.name])))
 const scaleBar = computed(() => (mapKmPerPixel.value ? scaleBarLength(mapKmPerPixel.value, 120) : null))
 
 const kpis = computed(() => {
-  const list = scopedCompare.value
-  const avgDo = list.length ? list.reduce((acc, item) => acc + item.realtime.currentDo, 0) / list.length : 0
-  const running = list.filter((item) => item.realtime.aeratorOn).length
-  return {
-    approved: scopedApprovedPonds.value.length,
-    todo: scopedPendingCreates.value.length + scopedPendingDisposes.value.length,
-    warnings: scopedWarningAlerts.value.length,
-    running,
-    avgDo: num(avgDo),
-  }
+  const t = data.value?.totals
+  return { approved: t?.approved ?? 0, todo: t ? t.pendingCreate + t.pendingDispose : 0,
+    warnings: t ? t.urgent + t.warn + t.info : 0, running: t?.running ?? 0, avgDo: t?.avgDo == null ? '—' : num(t.avgDo) }
 })
 
 const warningBadge = computed(() => (kpis.value.warnings > 99 ? '99+' : String(kpis.value.warnings)))
@@ -122,7 +81,7 @@ const warningBadge = computed(() => (kpis.value.warnings > 99 ? '99+' : String(k
 const todoCards = computed(() => [
   {
     label: '鱼塘申请',
-    value: scopedPendingCreates.value.length,
+    value: data.value?.totals.pendingCreate ?? 0,
     unit: '条',
     mark: '申',
     tone: 'cyan',
@@ -130,7 +89,7 @@ const todoCards = computed(() => [
   },
   {
     label: '异常处理',
-    value: scopedPendingAlerts.value.length,
+    value: kpis.value.warnings,
     unit: '条',
     mark: '异',
     tone: 'amber',
@@ -138,7 +97,7 @@ const todoCards = computed(() => [
   },
   {
     label: '撤销鱼塘',
-    value: scopedPendingDisposes.value.length,
+    value: data.value?.totals.pendingDispose ?? 0,
     unit: '条',
     mark: '撤',
     tone: 'red',
@@ -146,68 +105,15 @@ const todoCards = computed(() => [
   },
 ])
 
-const applyList = computed(() =>
-  [...scopedPendingCreates.value, ...scopedPendingDisposes.value]
-    .sort((a, b) => (a.applyTime < b.applyTime ? 1 : -1))
-    .slice(0, 3),
-)
-
-const alertList = computed(() =>
-  [...scopedPendingAlerts.value].sort((a, b) => (a.pondTime < b.pondTime ? 1 : -1)).slice(0, 3),
-)
-
 const ranking = computed(() => [...mapStats.value].sort((a, b) => b.approved - a.approved).slice(0, 5))
 const rankingMax = computed(() => Math.max(1, ...ranking.value.map((item) => item.approved)))
 
-const levelCounts = computed(() => {
-  const counts = { urgent: 0, warn: 0, info: 0 }
-  scopedPendingAlerts.value.forEach((alert) => {
-    if (alert.level in counts) counts[alert.level as keyof typeof counts] += 1
-  })
-  return counts
-})
-const riskTotal = computed(() => levelCounts.value.urgent + levelCounts.value.warn + levelCounts.value.info)
-
-
-const trendBase = computed(() => {
-  if (trendPondId.value !== 'all') {
-    return scopedCompare.value.find((item) => item.pondId === trendPondId.value)
-  }
-  return scopedCompare.value[0]
-})
-
-const trendPoints = computed(() => {
-  const list = scopedCompare.value
-  if (!list.length) return []
-
-  if (trendPondId.value !== 'all') {
-    return list.find((item) => item.pondId === trendPondId.value)?.realtime.history.map((p) => p.doValue) ?? []
-  }
-
-  const length = Math.max(...list.map((item) => item.realtime.history.length))
-  return Array.from({ length }, (_, index) => {
-    const values = list
-      .map((item) => item.realtime.history[index]?.doValue)
-      .filter((value): value is number => typeof value === 'number')
-    return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null
-  })
-})
-
-const trendName = computed(() => {
-  if (trendPondId.value !== 'all') {
-    return scopedCompare.value.find((item) => item.pondId === trendPondId.value)?.pondName ?? '单塘趋势'
-  }
-  return `全部鱼塘平均（${scopedCompare.value.length} 口）`
-})
-
-watch(scopedCompare, (list) => {
-  if (trendPondId.value !== 'all' && !list.some((item) => item.pondId === trendPondId.value)) {
-    trendPondId.value = 'all'
-  }
-})
-
+const levelCounts = computed(() => data.value?.totals ?? { urgent: 0, warn: 0, info: 0 })
+const riskTotal = computed(() => kpis.value.warnings)
+const trendPoints = computed(() => data.value?.trend.map(p => p.value) ?? [])
+const trendName = computed(() => scopeLabel.value + ' · 分时采样均值')
 const trendOption = computed<EChartsOption>(() => {
-  const base = trendBase.value?.realtime
+
   return {
     animationDuration: 300,
     grid: { left: 38, right: 12, top: 18, bottom: 22 },
@@ -223,14 +129,7 @@ const trendOption = computed<EChartsOption>(() => {
       axisLine: { lineStyle: { color: 'rgba(120,180,230,0.22)' } },
       axisTick: { show: false },
       axisLabel: { color: 'rgba(160,200,235,0.55)', fontSize: 10, hideOverlap: true },
-      data: (base?.history ?? []).map((p) =>
-        p.pondTime
-          ? dayjs(p.pondTime).format('HH:mm')
-          : dayjs(base?.pondTime)
-              .subtract(base?.elapsedMinutes ?? 0, 'minute')
-              .add(p.minuteOffset, 'minute')
-              .format('HH:mm'),
-      ),
+      data: data.value?.trend.map(p => dayjs(p.time).format('HH:mm')) ?? [],
     },
     yAxis: {
       type: 'value',
@@ -265,68 +164,56 @@ const trendOption = computed<EChartsOption>(() => {
   }
 })
 
+let request = 0
 async function load() {
+  const id = ++request
+  const params = { city: selectedCityName.value, status: 'pending', page: 1, size: 3 }
   try {
-    const [pondList, alertPage, applyPage] = await Promise.all([
-      pondApi.list(),
-      adminApi.alerts({ page: 1, size: 200 }),
-      adminApi.applies({ page: 1, size: 200 }),
+    const [stats, alerts, applies] = await Promise.all([
+      adminApi.region({ city: params.city }), adminApi.alerts(params), adminApi.applies(params),
     ])
-    ponds.value = pondList
-    alerts.value = alertPage.records
-    applications.value = applyPage.records
-    compare.value = pondList.length
-      ? await monitorApi.compare(pondList.map((pond) => pond.id), { historyLimit: 120 })
-      : []
-    if (pondList[0]) {
-      try {
-        weather.value = await weatherApi.current(pondList[0].id)
-      } catch {
-        weather.value = null
-      }
+    if (id !== request) return
+    data.value = stats
+    alertList.value = alerts.records
+    applyList.value = applies.records
+    failure.value = ''
+    if (!weather.value && stats.weatherPondId) {
+      const current = await weatherApi.current(stats.weatherPondId)
+      if (id === request) weather.value = current
     }
-  } catch (error) {
-    console.error('大屏数据加载失败', error)
+  } catch (e) {
+    if (id === request) failure.value = e instanceof Error ? e.message : '数据刷新失败'
   }
 }
-
+function detail(code: string) {
+  router.push('/screen/region/' + code)
+}
 function handleSelect(stat: RegionStat) {
-  if (mapLevel.value === 'province') {
-    selectedCityCode.value = stat.adcode
-    selectedCountyCode.value = null
-    selectedStat.value = null
-    mapLevel.value = 'city'
-    return
-  }
-  selectedCountyCode.value = selectedCountyCode.value === stat.adcode ? null : stat.adcode
-  selectedStat.value = selectedCountyCode.value ? stat : null
+  if (mapLevel.value === 'city') return detail(stat.adcode)
+  selectedCityCode.value = stat.adcode
+  mapLevel.value = 'city'
 }
-
 function goProvince() {
   mapLevel.value = 'province'
   selectedCityCode.value = null
-  selectedCountyCode.value = null
-  selectedStat.value = null
 }
-
-function closeCityCard() {
-  selectedStat.value = null
-  selectedCountyCode.value = null
-}
-
-function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') closeCityCard()
-}
-
+watch(selectedCityCode, city => {
+  data.value = undefined
+  weather.value = null
+  alertList.value = []
+  applyList.value = []
+  router.replace({ query: city ? { city } : {} })
+  load()
+})
 onMounted(() => {
   load()
-  window.addEventListener('keydown', onKeydown)
+
   timer = window.setInterval(load, 10000)
   clockTimer = window.setInterval(() => (now.value = dayjs()), 1000)
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKeydown)
+  request++
   if (timer) window.clearInterval(timer)
   if (clockTimer) window.clearInterval(clockTimer)
 })
@@ -400,7 +287,7 @@ onBeforeUnmount(() => {
           </div>
         </TechPanel>
 
-        <TechPanel title="鱼塘申请" sub="APPLICATIONS" :badge="applyList.length" class="apply-panel">
+        <TechPanel title="鱼塘申请" sub="APPLICATIONS" :badge="kpis.todo" class="apply-panel">
           <ul class="feed">
             <li v-for="item in applyList" :key="item.id">
               <i class="feed-dot" :class="item.applyType === 'create' ? 'is-cyan' : 'is-red'" />
@@ -414,13 +301,13 @@ onBeforeUnmount(() => {
           </ul>
         </TechPanel>
 
-        <TechPanel title="异常处置" sub="ALERTS" :badge="scopedPendingAlerts.length" class="alert-panel">
+        <TechPanel title="异常处置" sub="ALERTS" :badge="kpis.warnings" class="alert-panel">
           <ul class="feed">
             <li v-for="item in alertList" :key="item.id">
               <i class="feed-dot" :class="item.level === 'urgent' ? 'is-red' : 'is-gold'" />
               <div class="feed-copy">
                 <b>{{ item.message }}</b>
-                <small>{{ pondAddress(item.pondId) || '—' }} · {{ item.levelDesc }}</small>
+                <small>{{ item.addressRegion || '—' }} · {{ item.levelDesc }}</small>
               </div>
               <time>{{ shortTime(item.pondTime) }}</time>
             </li>
@@ -441,7 +328,7 @@ onBeforeUnmount(() => {
           </button>
           <template v-if="mapLevel === 'city'">
             <span class="crumb-sep">›</span>
-            <span class="crumb current">{{ selectedCityName }}</span>
+            <button class="crumb current" @click="detail(selectedCityCode!)">{{ selectedCityName }}详情 ›</button>
             <button type="button" class="crumb-back" @click="goProvince">返回全省</button>
           </template>
         </div>
@@ -455,13 +342,13 @@ onBeforeUnmount(() => {
           :level="mapLevel"
           @select="handleSelect"
           @hover="hover = $event"
-          @blank="closeCityCard"
+          @blank="hover = null"
           @scale="mapKmPerPixel = $event"
         />
         <div class="map-vignette" />
 
         <div
-          v-if="hover && hover.stat.adcode !== selectedStat?.adcode"
+          v-if="hover"
           class="map-tip"
           :style="{ left: `${hover.x + 18}px`, top: `${hover.y - 12}px` }"
         >
@@ -471,15 +358,7 @@ onBeforeUnmount(() => {
           <span>待处理预警<i class="k-red">{{ hover.stat.warnings }}<small>条</small></i></span>
         </div>
 
-        <div v-if="selectedStat" class="city-card" @click.stop>
-          <button type="button" class="city-close" aria-label="关闭" @click="closeCityCard">×</button>
-          <div class="city-title">{{ selectedStat.name }} <span>▥</span></div>
-          <div class="city-metric"><i />鱼塘总数 <b>{{ selectedStat.approved }}</b></div>
-          <div class="city-metric"><i class="mint" />待办事件 <b>{{ selectedStat.pending }}</b></div>
-          <div class="city-metric"><i class="coral" />风险预警 <b>{{ selectedStat.warnings }}</b></div>
-          <button type="button" class="city-detail" @click="goProvince">返回全省　›</button>
-        </div>
-
+        <button v-if="failure" class="map-failure" @click="load">{{ failure }} · 重试</button>
         <div class="map-foot">
           <span>◈　N</span>
           <span v-if="scaleBar" class="map-scale">
@@ -509,11 +388,11 @@ onBeforeUnmount(() => {
         </TechPanel>
 
         <TechPanel title="区域排行" sub="REGION RANKING" class="ranking-panel">
-          <template #actions><span class="panel-more">更多 ›</span></template>
+          <template #actions><span class="panel-more">点击查看详情</span></template>
           <ol class="ranking">
             <li v-for="(item, index) in ranking" :key="item.adcode">
               <b>{{ index + 1 }}</b>
-              <span>{{ item.name }}</span>
+              <button class="rank-link" @click="detail(item.adcode)">{{ item.name }} ›</button>
               <em><i :style="{ width: `${(item.approved / rankingMax) * 100}%` }" /></em>
               <strong>{{ item.approved }}</strong>
             </li>
@@ -521,15 +400,8 @@ onBeforeUnmount(() => {
           </ol>
         </TechPanel>
 
-        <TechPanel title="溶氧趋势" sub="DO TREND" :badge="`${scopedCompare.length}口`" class="trend-panel">
-          <template #actions>
-            <select v-model="trendPondId" class="trend-select" aria-label="选择趋势鱼塘">
-              <option value="all">全部鱼塘</option>
-              <option v-for="pond in scopedCompare" :key="pond.pondId" :value="pond.pondId">
-                {{ pond.pondName }}
-              </option>
-            </select>
-          </template>
+        <TechPanel title="溶氧趋势" sub="DO TREND" :badge="`${data?.totals.reporting ?? 0}口`" class="trend-panel">
+          <template #actions>近 24 小时</template>
           <EChart :option="trendOption" height="100%" />
         </TechPanel>
       </aside>
@@ -564,6 +436,9 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.rank-link,.map-failure { color:inherit; background:none; border:0; cursor:pointer; padding:0; text-align:left }
+.rank-link:hover { color:var(--screen-cyan) }
+.map-failure { position:absolute; bottom:10%; right:5%; z-index:8; background:var(--ink); padding:8px; border-radius:8px }
 .screen {
   --screen-cyan: #20d9f5;
   --screen-mint: #19ddbb;
@@ -1052,80 +927,6 @@ onBeforeUnmount(() => {
 .k-gold { color: var(--screen-gold); }
 .k-red { color: var(--screen-red); }
 
-.city-card {
-  position: absolute;
-  z-index: 8;
-  top: 33%;
-  left: 52%;
-  width: 205px;
-  padding: 13px 14px 12px;
-  border: 1px solid #40eaff;
-  border-radius: 12px;
-  background: linear-gradient(145deg, rgba(0, 69, 112, 0.97), rgba(0, 35, 75, 0.97));
-  box-shadow: 0 0 25px rgba(0, 207, 255, 0.47), inset 0 0 20px rgba(0, 169, 219, 0.13);
-}
-
-.city-close {
-  position: absolute;
-  top: 5px;
-  right: 7px;
-  border: 0;
-  background: transparent;
-  color: #bdefff;
-  font-size: 20px;
-  cursor: pointer;
-}
-
-.city-title {
-  margin-bottom: 13px;
-  font-size: 19px;
-  font-weight: 800;
-}
-
-.city-title span {
-  margin-left: 7px;
-  color: #62efff;
-}
-
-.city-metric {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 9px 0;
-  color: #d7f3ff;
-  font-size: 12px;
-}
-
-.city-metric i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--screen-cyan);
-  box-shadow: 0 0 8px var(--screen-cyan);
-}
-
-.city-metric i.mint { background: #9bffcb; box-shadow: 0 0 8px #9bffcb; }
-.city-metric i.coral { background: #ff7484; box-shadow: 0 0 8px #ff7484; }
-
-.city-metric b {
-  margin-left: auto;
-  color: #fff;
-  font-size: 15px;
-}
-
-.city-detail {
-  width: 100%;
-  margin-top: 6px;
-  padding: 7px;
-  border: 1px solid rgba(92, 236, 255, 0.4);
-  border-radius: 18px;
-  background: rgba(11, 131, 183, 0.67);
-  color: #fff;
-  font-family: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
 .map-foot {
   position: absolute;
   right: 7%;
@@ -1248,7 +1049,7 @@ onBeforeUnmount(() => {
 
 .ranking li {
   display: grid;
-  grid-template-columns: 18px 58px minmax(0, 1fr) 24px;
+  grid-template-columns: 18px 78px minmax(0, 1fr) 24px;
   align-items: center;
   gap: 9px;
   height: 34px;
@@ -1260,7 +1061,7 @@ onBeforeUnmount(() => {
   font-weight: 700;
 }
 
-.ranking li > span {
+.ranking li > .rank-link {
   color: #f0fbff;
   white-space: nowrap;
 }

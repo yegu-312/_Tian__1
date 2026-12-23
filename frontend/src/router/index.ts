@@ -165,6 +165,11 @@ const routes: RouteRecordRaw[] = [
     ],
   },
   {
+    path: '/screen/region/:code',
+    component: () => import('@/views/RegionView.vue'),
+    meta: { requiresAuth: true, roles: ['admin'], title: '区域详情' },
+  },
+  {
     path: '/screen',
     name: 'screen',
     component: () => import('@/views/ScreenView.vue'),
