@@ -31,3 +31,7 @@ frontend/*.log
 ### 重构前的静态页备份（仅本地回滚用）###
 .backup-legacy-static/
 .backup-local-*/
+
+# Python / Blender 生成缓存
+__pycache__/
+*.blend1
