@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -137,5 +138,46 @@ class AeratorSchedulerTest {
                 }
             }
         }
+    }
+
+    @Test
+    void 调度保留所有档位候选并且最终档位不超过设备能力() {
+        String[] t = types();
+        AeratorScheduler.Plan plan = AeratorScheduler.plan(
+                5.0, false, MIDNIGHT, 180, 3, SIM, STRATEGY, 4.5, prices(t), t);
+
+        assertEquals(3, plan.candidates().size());
+        assertEquals(List.of(1, 2, 3), plan.candidates().stream()
+                .map(AeratorScheduler.Candidate::gear).toList());
+        assertTrue(plan.selectedGear() >= 1 && plan.selectedGear() <= 3);
+        assertEquals(plan.slots().size(), 180);
+    }
+
+    @Test
+    void 候选范围独立于基线档位并选择满足余量线的最低成本档位() {
+        String[] t = types();
+        AeratorScheduler.Plan plan = AeratorScheduler.plan(
+                3.0, false, MIDNIGHT, 180, 1, 4, SIM, STRATEGY, 2.0, prices(t), t);
+
+        assertEquals(List.of(1, 2, 3, 4), plan.candidates().stream()
+                .map(AeratorScheduler.Candidate::gear).toList());
+        assertEquals(plan.baseline().energyKwh(), Math.round(plan.baseline().runMinutes() / 60.0 * 2.0 * 1000.0) / 1000.0);
+        assertTrue(plan.feasible());
+        assertTrue(plan.smart().minDo() >= plan.guardLine());
+    }
+
+    @Test
+    void 所有档位都无法守住安全线时明确返回不可行而非伪装成安全方案() {
+        SimParams impossible = new SimParams("fixed", 35.0, 0.0, 3.0, 12.0,
+                0.0, 10.0, 0.01);
+        String[] t = types();
+        AeratorScheduler.Plan plan = AeratorScheduler.plan(
+                3.0, false, MIDNIGHT, 120, 2, impossible, STRATEGY, 3.0, prices(t), t);
+
+        assertFalse(plan.feasible());
+        assertEquals("NO_FEASIBLE_PLAN", plan.decision());
+        assertEquals(2, plan.candidates().size());
+        assertTrue(plan.smart().minutesBelowFloor() > 0);
+        assertEquals(0, plan.savingRatio());
     }
 }

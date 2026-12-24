@@ -27,6 +27,13 @@ class AeratorDeciderTest {
                 2.5, 0,  manualOn, safetyVetoEnabled);
     }
 
+    @Test
+    void sustainedSafetyOverrideDoesNotEmitRepeatedStarts() {
+        Decision decision = decider.decide(snap(1.5, true), manual(false, true), null);
+        assertTrue(decision.on());
+        assertFalse(decision.shouldLog());
+    }
+
     private static StrategyParams autoWithPredict() {
         return new StrategyParams("auto", 4.0, 6.0,
                 2.5, 30, false, true);

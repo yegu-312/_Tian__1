@@ -5,6 +5,8 @@ import {
   fishDepth,
   pondHourOf,
   skyGradient,
+  toTwinState,
+  visualDepth,
   sparkline,
   waterColor,
 } from '@/utils/pondTwin'
@@ -26,6 +28,10 @@ describe('doStress', () => {
 })
 
 describe('鱼群深度与水色', () => {
+  it('将示范水深限制在镜头可用范围，保留有效档案深度', () => {
+    expect([null, 0.4, 3.2, 8].map(visualDepth)).toEqual([2.6, 1.5, 3.2, 5])
+  })
+
   it('缺氧越严重鱼群越靠近水面', () => {
     expect(fishDepth(1)).toBeLessThan(fishDepth(0.5))
     expect(fishDepth(0.5)).toBeLessThan(fishDepth(0))
@@ -38,6 +44,19 @@ describe('鱼群深度与水色', () => {
 })
 
 describe('鱼塘时间与日照', () => {
+  it('用绝对仿真分钟推算跨天时钟，同步气温、溶氧和开关，不覆盖当前快照', () => {
+    const live = {
+      currentDo: 6.1, temperature: 24, ph: 7.3, aeratorOn: true, pondTime: '2026-12-17 23:50:00',
+      elapsedMinutes: 600, thresholds: { safetyFloor: 3, onThreshold: 5, offThreshold: 7 },
+    }
+    const point = { minuteOffset: 625, temperature: 23, doValue: 2.1, ph: 7.1, aeratorOn: true, ammonia: 0 }
+    expect(toTwinState(live, point)).toMatchObject({
+      ahead: 25, pondTime: '2026-12-18T00:15:00', pondHour: 0.25, daylight: 0,
+      temperature: 23, doValue: 2.1, ph: 7.1, aeratorOn: true, stress: 1, level: 'bad',
+    })
+    expect(toTwinState(live)).toMatchObject({ ahead: 0, level: 'good', stress: 0, doValue: 6.1 })
+  })
+
   it('同时兼容 T 分隔与空格分隔', () => {
     expect(pondHourOf('2026-12-16T05:30:00')).toBeCloseTo(5.5)
     expect(pondHourOf('2026-12-16 18:45:00')).toBeCloseTo(18.75)

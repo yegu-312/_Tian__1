@@ -131,4 +131,17 @@ describe('鱼塘仓库', () => {
 
     expect(store.compareId).toBeNull()
   })
+
+  it('孪生链接只能选中本人在养塘，显式指定无效塘口时不替换为其他塘口', async () => {
+    list.mockResolvedValue([pond(1, '一号塘'), { ...pond(2, '二号塘'), lifecycle: 'closed' }, pond(3, '三号塘')])
+    const store = usePondStore()
+    await store.load()
+    store.select(2)
+
+    expect(store.resolveActivePond(undefined)?.id).toBe(1)
+    expect(store.resolveActivePond('3')?.id).toBe(3)
+    expect(store.resolveActivePond('2')).toBeNull()
+    expect(store.resolveActivePond('99')).toBeNull()
+    expect(store.resolveActivePond(['1', '3'])).toBeNull()
+  })
 })

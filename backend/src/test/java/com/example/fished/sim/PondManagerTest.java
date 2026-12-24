@@ -6,6 +6,7 @@ import com.example.fished.mapper.AeratorLogMapper;
 import com.example.fished.mapper.AeratorStrategyMapper;
 import com.example.fished.mapper.AlertMapper;
 import com.example.fished.mapper.DoSampleMapper;
+import com.example.fished.mapper.ElectricitySettingVersionMapper;
 import com.example.fished.mapper.PondConfigMapper;
 import com.example.fished.mapper.SimSettingMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +27,7 @@ class PondManagerTest {
     private AlertMapper alertMapper;
     private AeratorLogMapper aeratorLogMapper;
     private DoSampleMapper doSampleMapper;
+    private ElectricitySettingVersionMapper electricitySettingVersionMapper;
     private PondManager pondManager;
 
     private PondConfig first;
@@ -39,6 +41,7 @@ class PondManagerTest {
         alertMapper = mock(AlertMapper.class);
         aeratorLogMapper = mock(AeratorLogMapper.class);
         doSampleMapper = mock(DoSampleMapper.class);
+        electricitySettingVersionMapper = mock(ElectricitySettingVersionMapper.class);
 
         first = config(1L, "一号塘");
         second = config(2L, "二号塘");
@@ -49,7 +52,7 @@ class PondManagerTest {
         when(settingMapper.selectOne(any())).thenReturn(null);
 
         pondManager = new PondManager(pondConfigMapper, strategyMapper, settingMapper,
-                alertMapper, aeratorLogMapper, doSampleMapper);
+                alertMapper, aeratorLogMapper, doSampleMapper, electricitySettingVersionMapper);
         pondManager.initialize();
     }
 
@@ -64,6 +67,7 @@ class PondManagerTest {
         verify(alertMapper).delete(any());
         verify(aeratorLogMapper).delete(any());
         verify(doSampleMapper).delete(any());
+        verify(electricitySettingVersionMapper).delete(any());
         verify(strategyMapper).delete(any());
         verify(settingMapper).delete(any());
         verify(pondConfigMapper).deleteById(1L);
