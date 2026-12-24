@@ -10,6 +10,7 @@ import com.example.fished.dto.PondConfigUpdateDTO;
 import com.example.fished.entity.PondConfig;
 import com.example.fished.mapper.PondConfigMapper;
 import com.example.fished.service.OperationLogService;
+import com.example.fished.service.ElectricityPriceService;
 import com.example.fished.service.PondAccessService;
 import com.example.fished.service.PondConfigService;
 import com.example.fished.service.SimReloadService;
@@ -17,6 +18,7 @@ import com.example.fished.vo.PondConfigVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 
 @Service
@@ -26,13 +28,16 @@ public class PondConfigServiceImpl extends ServiceImpl<PondConfigMapper, PondCon
    private final SimReloadService simReloadService;
    private final OperationLogService operationLogService;
    private final PondAccessService accessService;
+   private final ElectricityPriceService electricityPriceService;
 
    public PondConfigServiceImpl(SimReloadService simReloadService,
                                 OperationLogService operationLogService,
-                                PondAccessService accessService) {
+                                PondAccessService accessService,
+                                ElectricityPriceService electricityPriceService) {
        this.simReloadService = simReloadService;
        this.operationLogService = operationLogService;
        this.accessService = accessService;
+       this.electricityPriceService = electricityPriceService;
    }
     @Override
     public PondConfigVO getConfig(Long pondId) {
@@ -41,6 +46,7 @@ public class PondConfigServiceImpl extends ServiceImpl<PondConfigMapper, PondCon
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public PondConfigVO updateConfig(Long pondId, PondConfigUpdateDTO dto, String operator)
     {
         PondConfig entity = accessService.requireOwner(pondId);
@@ -79,6 +85,10 @@ public class PondConfigServiceImpl extends ServiceImpl<PondConfigMapper, PondCon
                 ? "在养" : dto.getStatus());
 
         updateById(entity);
+        if (!java.util.Objects.equals(before.getAeratorPowerKw(), entity.getAeratorPowerKw())) {
+            electricityPriceService.recordPowerChange(pondId, before.getAeratorPowerKw(),
+                    entity.getAeratorPowerKw(), operator);
+        }
         // //通知对应鱼塘的采集引擎重新加载
         simReloadService.reload(pondId);
 

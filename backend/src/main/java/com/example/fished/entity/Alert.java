@@ -25,4 +25,13 @@ public class Alert extends BaseEntity {
     private LocalDateTime pondTime;
     private LocalDateTime ackTime;//真实时间
     private String ackBy;//确认
+    /** 同一次越界使用同一编号，隔离重置、重启或时钟回拨后的同类告警。 */
+    private String episodeId;
+    private BigDecimal triggerValue;
+    private LocalDateTime recoveredPondTime;
+    private BigDecimal recoveredValue;
+    private Long recoverySeconds;
+    private LocalDateTime handledAt;
+    private String handledBy;
+    private String handlingNote;
 }

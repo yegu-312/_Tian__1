@@ -1,12 +1,13 @@
 /**
  * 鱼塘数字孪生的数据 → 视觉映射。
- * 3D 场景里每个视觉元素都只从这里取值，保证「看到的」与「测到的」一一对应：
- * - 水色、分层：溶氧压力
+ * 模拟状态驱动以下视觉提示，颜色与鱼群位置均为示意。
+ * - 水色：溶氧压力
  * - 鱼群深度：溶氧压力（缺氧时上浮 = 浮头）
  * - 叶轮转速、水花：增氧机开关
  * - 太阳高度、亮度：鱼塘时间
  */
-import type { Realtime } from '@/api/types'
+import dayjs from 'dayjs'
+import type { DoPoint, Realtime } from '@/api/types'
 import { doLevel, type DoLevel } from '@/utils/format'
 
 export interface TwinState {
@@ -25,8 +26,13 @@ export interface TwinState {
 export type Rgb = [number, number, number]
 
 /** 溶氧健康时的水色与缺氧时的水色（缺氧水体偏黄绿、浑浊） */
-const HEALTHY_WATER: Rgb = [0.13, 0.62, 0.78]
-const HYPOXIC_WATER: Rgb = [0.42, 0.5, 0.27]
+const HEALTHY_WATER: Rgb = [0.012, 0.132, 0.125]
+const HYPOXIC_WATER: Rgb = [0.133, 0.151, 0.054]
+
+/** 示范塘型的镜头适用范围。档案原值照常展示。 */
+export function visualDepth(avgDepth?: number | null) {
+  return Math.max(1.5, Math.min(5, avgDepth ?? 2.6))
+}
 /** 鱼群在健康状态下的平均深度（0 = 水面，1 = 塘底） */
 const CALM_DEPTH = 0.58
 const SURFACE_DEPTH = 0.06
@@ -68,19 +74,25 @@ export function daylightAt(hour: number): number {
   return Math.sin((Math.PI * (hour - 6)) / 12)
 }
 
-export function toTwinState(live: Realtime): TwinState {
+type Snapshot = Pick<Realtime, 'currentDo' | 'thresholds' | 'temperature' | 'aeratorOn' | 'pondTime' | 'ph' | 'elapsedMinutes'>
+
+/** 预测偏移是仿真累计分钟。后端未推算氨氮，不把占位值当成预测。 */
+export function toTwinState(live: Snapshot, point?: DoPoint) {
   const { safetyFloor, onThreshold } = live.thresholds
-  const pondHour = pondHourOf(live.pondTime)
+  const ahead = point ? point.minuteOffset - live.elapsedMinutes : 0
+  const pondTime = point?.pondTime ?? (point ? dayjs(live.pondTime).add(ahead, 'minute').format('YYYY-MM-DDTHH:mm:ss') : live.pondTime)
+  const pondHour = pondHourOf(pondTime)
+  const doValue = point?.doValue ?? live.currentDo
   return {
-    doValue: live.currentDo,
-    stress: doStress(live.currentDo, safetyFloor, onThreshold),
-    level: doLevel(live.currentDo, safetyFloor),
-    aeratorOn: live.aeratorOn,
-    temperature: live.temperature,
-    ph: live.ph,
+    ahead, pondTime, doValue,
+    stress: doStress(doValue, safetyFloor, onThreshold),
+    level: doLevel(doValue, safetyFloor),
+    aeratorOn: point?.aeratorOn ?? live.aeratorOn,
+    temperature: point?.temperature ?? live.temperature,
+    ph: point?.ph ?? live.ph,
     daylight: daylightAt(pondHour),
     pondHour,
-  }
+  } satisfies TwinState & { ahead: number; pondTime: string }
 }
 
 /** 场景背后的天空渐变：白天水天蓝，夜里深蓝 */

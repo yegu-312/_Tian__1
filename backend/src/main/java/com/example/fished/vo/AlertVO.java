@@ -32,6 +32,14 @@ public class AlertVO {
     private LocalDateTime pondTime;//鱼塘时间
     private LocalDateTime ackTime;//确认时间
     private String ackBy;//确认人
+    private BigDecimal triggerValue;
+    private LocalDateTime recoveredPondTime;
+    private BigDecimal recoveredValue;
+    private Long recoverySeconds;
+    private LocalDateTime handledAt;
+    private String handledBy;
+    private String handlingNote;
+    private String episodeId;
     private LocalDateTime createTime;
     //实体转换,转换中文
     public static AlertVO from(Alert entity) {

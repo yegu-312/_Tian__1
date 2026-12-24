@@ -2,6 +2,7 @@ package com.example.fished.service.impl;
 
 import com.example.fished.common.enums.AeratorActionEnum;
 import com.example.fished.entity.AeratorLog;
+import com.example.fished.sim.ElectricityRate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -69,6 +70,37 @@ final class ElectricityCostCalculator {
         return days;
     }
 
+    static Map<LocalDate, DayCost> calculateByRates(LocalDateTime from, LocalDateTime to,
+                                                     boolean runningAtStart, List<AeratorLog> events,
+                                                     List<ElectricityRate> rates) {
+        Map<LocalDate, DayCost> result = new HashMap<>();
+        boolean running = runningAtStart;
+        for (int i = 0; i < rates.size(); i++) {
+            ElectricityRate rate = rates.get(i);
+            LocalDateTime segmentStart = rate.effectiveAt().isAfter(from) ? rate.effectiveAt() : from;
+            LocalDateTime segmentEnd = i + 1 < rates.size() && rates.get(i + 1).effectiveAt().isBefore(to)
+                    ? rates.get(i + 1).effectiveAt() : to;
+            if (!segmentStart.isBefore(segmentEnd)) continue;
+            for (AeratorLog event : events) {
+                if (event.getPondTime() != null && event.getPondTime().isBefore(segmentStart)) {
+                    running = AeratorActionEnum.ON.getCode().equals(event.getAction());
+                }
+            }
+            List<AeratorLog> segmentEvents = events.stream()
+                    .filter(event -> event.getPondTime() != null
+                            && !event.getPondTime().isBefore(segmentStart)
+                            && event.getPondTime().isBefore(segmentEnd)).toList();
+            Map<LocalDate, DayCost> segment = calculate(segmentStart, segmentEnd, running, segmentEvents,
+                    rate.powerKw().multiply(BigDecimal.valueOf(rate.gear())),
+                    rate.hourlyPrices(), rate.hourlyTypes());
+            segment.forEach((date, day) -> result.computeIfAbsent(date, ignored -> new DayCost()).merge(day));
+            for (AeratorLog event : segmentEvents) {
+                running = AeratorActionEnum.ON.getCode().equals(event.getAction());
+            }
+        }
+        return result;
+    }
+
     /** 把 [from, to) 按整点切开，避免跨电价时段的区间被错误计价。 */
     private static void addInterval(Map<LocalDate, DayCost> days,
                                     LocalDateTime from,
@@ -115,6 +147,15 @@ final class ElectricityCostCalculator {
                 default -> this.flatCost = this.flatCost.add(cost);
             }
             this.millis += millis;
+        }
+
+        void merge(DayCost other) {
+            energy = energy.add(other.energy);
+            cost = cost.add(other.cost);
+            peakCost = peakCost.add(other.peakCost);
+            flatCost = flatCost.add(other.flatCost);
+            valleyCost = valleyCost.add(other.valleyCost);
+            millis += other.millis;
         }
 
         BigDecimal energy() { return energy; }

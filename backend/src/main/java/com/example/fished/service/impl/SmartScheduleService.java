@@ -64,34 +64,35 @@ public class SmartScheduleService {
         int gear = Math.max(1, snapshot.speed());
         BigDecimal rated = config.getAeratorPowerKw() != null && config.getAeratorPowerKw().signum() > 0
                 ? config.getAeratorPowerKw() : DEFAULT_POWER_KW;
-        double powerKw = rated.doubleValue() * gear;
+        double ratedPowerKw = rated.doubleValue();
 
-        ElectricityVO priceConfig = electricityPriceService.getConfig();
+        ElectricityVO priceConfig = electricityPriceService.getConfig(pondId);
         double[] prices = toArray(ElectricityCostServiceImpl.toHourlyPrices(priceConfig));
         String[] types = ElectricityCostServiceImpl.toHourlyTypes(priceConfig).toArray(String[]::new);
 
         SimParams base = SimAssembler.toSimParams(config);
         double factor = SCENARIO_CURRENT.equals(scenario) ? 1.0 : SUMMER_CONSUME_FACTOR;
         AeratorScheduler.Plan plan = AeratorScheduler.plan(snapshot.currentDo(), snapshot.aeratorOn(),
-                snapshot.pondTime(), HORIZON_MINUTES, gear, simFor(base, scenario, factor),
-                engine.getStrategyParams(), powerKw, prices, types);
+                snapshot.pondTime(), HORIZON_MINUTES, gear, AeratorScheduler.MAX_GEAR, simFor(base, scenario, factor),
+                engine.getStrategyParams(), ratedPowerKw, prices, types);
 
         List<SmartScheduleVO.Sensitivity> sensitivity = new ArrayList<>(SENSITIVITY_FACTORS.length);
         for (double f : SENSITIVITY_FACTORS) {
             AeratorScheduler.Plan p = AeratorScheduler.plan(snapshot.currentDo(), snapshot.aeratorOn(),
-                    snapshot.pondTime(), HORIZON_MINUTES, gear, simFor(base, scenario, f),
-                    engine.getStrategyParams(), powerKw, prices, types);
+                    snapshot.pondTime(), HORIZON_MINUTES, gear, AeratorScheduler.MAX_GEAR, simFor(base, scenario, f),
+                    engine.getStrategyParams(), ratedPowerKw, prices, types);
             sensitivity.add(new SmartScheduleVO.Sensitivity(f, Math.round(p.savingRatio() * 10000) / 10000.0,
                     p.baseline().runMinutes(), p.smart().runMinutes(),
-                    p.baseline().minutesBelowFloor() == 0 && p.smart().minutesBelowFloor() == 0, p.fallback()));
+                    p.feasible(), p.fallback()));
         }
 
         List<AeratorScheduler.Slot> sampled = new ArrayList<>(HORIZON_MINUTES / SAMPLE_MINUTES + 1);
         for (int i = 0; i < plan.slots().size(); i += SAMPLE_MINUTES) sampled.add(plan.slots().get(i));
 
         return new SmartScheduleVO(pondId, config.getPondName(), scenario, factor, snapshot.pondTime(), HORIZON_MINUTES,
-                SAMPLE_MINUTES, Math.round(powerKw * 100) / 100.0, gear, plan.safetyFloor(), plan.guardLine(),
-                Math.round(plan.savingRatio() * 10000) / 10000.0, plan.fallback(), plan.baseline(), plan.smart(), sampled, sensitivity);
+                SAMPLE_MINUTES, Math.round(ratedPowerKw * 100) / 100.0, gear, plan.safetyFloor(), plan.guardLine(),
+                Math.round(plan.savingRatio() * 10000) / 10000.0, plan.fallback(), plan.feasible(), plan.decision(),
+                plan.selectedGear(), plan.candidates(), plan.baseline(), plan.smart(), sampled, sensitivity);
     }
 
     public PredictionEvaluator.Report accuracy(Long pondId) {
@@ -104,7 +105,7 @@ public class SmartScheduleService {
                 EVAL_HORIZONS, EVAL_STRIDE, SERIES_HORIZON);
     }
 
-    /** current 情景只放大耗氧（用于敏感性分析），summer 情景另把水温抬到不低于 28℃ */
+    /** current 情景保留当前温度参数，summer 情景把基准水温设为至少 28℃ */
     private static SimParams simFor(SimParams base, String scenario, double consumeFactor) {
         double temperature = SCENARIO_CURRENT.equals(scenario)
                 ? base.baseTemperature() : Math.max(base.baseTemperature(), SUMMER_MIN_TEMPERATURE);

@@ -12,6 +12,7 @@ import com.example.fished.service.PondAccessService;
 import com.example.fished.sim.PondManager;
 import com.example.fished.sim.PondSnapshot;
 import com.example.fished.sim.SimulationEngine;
+import com.example.fished.sim.ElectricityRate;
 import com.example.fished.vo.ElectricityCostVO;
 import com.example.fished.vo.ElectricityVO;
 import lombok.extern.slf4j.Slf4j;
@@ -67,11 +68,7 @@ public class ElectricityCostServiceImpl implements ElectricityCostService {
                 ? config.getAeratorPowerKw() : DEFAULT_POWER_KW;
         // 当前增氧档位：档位越高耗电越大，实际功率 = 额定功率 × 档位
         int gear = snapshot.speed() > 0 ? snapshot.speed() : 1;
-        BigDecimal effectivePowerKw = powerKw.multiply(BigDecimal.valueOf(gear));
-
-        ElectricityVO priceConfig = electricityPriceService.getConfig();
-        List<BigDecimal> hourlyPrices = toHourlyPrices(priceConfig);
-        List<String> hourlyTypes = toHourlyTypes(priceConfig);
+        ElectricityVO priceConfig = electricityPriceService.getConfig(targetId);
 
         AeratorLog lastBefore = aeratorLogMapper.selectOne(new LambdaQueryWrapper<AeratorLog>()
                 .eq(AeratorLog::getPondId, targetId)
@@ -89,8 +86,9 @@ public class ElectricityCostServiceImpl implements ElectricityCostService {
                 .orderByAsc(AeratorLog::getPondTime)
                 .orderByAsc(AeratorLog::getId));
 
-        Map<LocalDate, ElectricityCostCalculator.DayCost> days = ElectricityCostCalculator.calculate(
-                start, end, runningAtStart, events, effectivePowerKw, hourlyPrices, hourlyTypes);
+        List<ElectricityRate> rates = electricityPriceService.rates(targetId, start, end, powerKw, gear);
+        Map<LocalDate, ElectricityCostCalculator.DayCost> days = calculateByRateVersions(
+                start, end, runningAtStart, events, rates);
 
         ElectricityCostVO vo = new ElectricityCostVO();
         vo.setPondId(targetId);
@@ -99,6 +97,8 @@ public class ElectricityCostServiceImpl implements ElectricityCostService {
         vo.setGear(gear);
         vo.setPondTime(end);
         vo.setAeratorOn(snapshot.aeratorOn());
+        vo.setEstimateNote("按增氧机开关记录、额定功率、档位和历史分时电价估算，非电表实测。旧账参数无法回溯的区间按首次可用配置估算。");
+        vo.setLegacyParametersEstimated(rates.stream().anyMatch(ElectricityRate::estimated));
 
         fillCurrentPeriod(vo, priceConfig, end);
 
@@ -122,6 +122,12 @@ public class ElectricityCostServiceImpl implements ElectricityCostService {
         }
         vo.setDaily(daily);
         return vo;
+    }
+
+    private static Map<LocalDate, ElectricityCostCalculator.DayCost> calculateByRateVersions(
+            LocalDateTime from, LocalDateTime to, boolean runningAtStart, List<AeratorLog> events,
+            List<ElectricityRate> rates) {
+        return ElectricityCostCalculator.calculateByRates(from, to, runningAtStart, events, rates);
     }
 
     private Long resolvePondId(Long pondId) {

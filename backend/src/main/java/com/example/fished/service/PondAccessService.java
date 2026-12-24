@@ -28,7 +28,9 @@ public class PondAccessService {
         LambdaQueryWrapper<PondConfig> wrapper = new LambdaQueryWrapper<PondConfig>()
                 .select(PondConfig::getId);
         if (!UserContext.isAdmin()) {
-            wrapper.eq(PondConfig::getOwnerId, UserContext.userId());
+            wrapper.eq(PondConfig::getOwnerId, UserContext.requireUserId())
+                    .eq(PondConfig::getLifecycle, "active")
+                    .ne(PondConfig::getStatus, "停养");
         }
         return pondConfigMapper.selectList(wrapper).stream().map(PondConfig::getId).toList();
     }

@@ -10,6 +10,7 @@ import com.example.fished.entity.OperationLog;
 import com.example.fished.entity.PondConfig;
 import com.example.fished.entity.SysNotice;
 import com.example.fished.entity.SysUser;
+import com.example.fished.dto.AlertQueryDTO;
 import com.example.fished.mapper.AlertMapper;
 import com.example.fished.mapper.OperationLogMapper;
 import com.example.fished.mapper.PondConfigMapper;
@@ -24,6 +25,7 @@ import com.example.fished.vo.OperationLogVO;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
+import jakarta.validation.Valid;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -316,41 +318,30 @@ public class AdminController {
             @RequestParam(required = false) String city,
             @RequestParam(required = false) String county) {
         accessService.requireAdmin();
-
-        LambdaQueryWrapper<Alert> wrapper = new LambdaQueryWrapper<Alert>()
-                .eq(StringUtils.hasText(level), Alert::getLevel, level)
-                .eq(StringUtils.hasText(status), Alert::getStatus, status);
-
-        if (StringUtils.hasText(city) || StringUtils.hasText(county)) {
-            List<Long> locationPondIds = pondIdsByLocation(city, county, null);
-            if (locationPondIds.isEmpty()) {
-                return Result.success(emptyPage(page, size));
-            }
-            wrapper.in(Alert::getPondId, locationPondIds);
-        }
-
-        if (StringUtils.hasText(keyword)) {
-            List<Long> keywordPondIds = pondIdsByLocation(null, null, keyword);
-            wrapper.and(w -> {
-                w.like(Alert::getMessage, keyword);
-                if (!keywordPondIds.isEmpty()) {
-                    w.or().in(Alert::getPondId, keywordPondIds);
-                }
-            });
-        }
-        wrapper.orderByDesc(Alert::getCreateTime).orderByDesc(Alert::getId);
-
-        Page<Alert> p = alertMapper.selectPage(new Page<>(page, size), wrapper);
-        List<AlertVO> vos = p.getRecords().stream().map(AlertVO::from).toList();
-        enrichAlertPonds(vos);
-        return Result.success(PageResult.of(p, vos));
+        AlertQueryDTO query = new AlertQueryDTO();
+        query.setPage(page);
+        query.setSize(size);
+        query.setLevel(level);
+        query.setStatus(status);
+        query.setKeyword(keyword);
+        query.setCity(city);
+        query.setCounty(county);
+        return Result.success(alertService.pageQuery(query));
     }
 
     /** 管理员确认告警 */
     @PostMapping("/alerts/{id}/ack")
     public Result<Void> ackAlert(@PathVariable Long id) {
         accessService.requireAdmin();
-        alertService.ack(id, UserContext.username());
+        alertService.ack(id, UserContext.requireUsername());
+        return Result.success();
+    }
+
+    /** 管理员记录处置措施，和养殖户使用同一处置字段。 */
+    @PostMapping("/alerts/{id}/handle")
+    public Result<Void> handleAlert(@PathVariable Long id, @Valid @RequestBody com.example.fished.dto.AlertHandlingDTO dto) {
+        accessService.requireAdmin();
+        alertService.handle(id, UserContext.requireUsername(), dto);
         return Result.success();
     }
 

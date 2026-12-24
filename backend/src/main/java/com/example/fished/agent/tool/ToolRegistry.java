@@ -62,6 +62,7 @@ public class ToolRegistry {
             return error("未知工具：" + name);
         }
         try {
+            if (!tool.readOnly()) return error("写操作必须先确认");
             String result = tool.execute(args == null ? mapper.createObjectNode() : args, context);
             log.info("Agent 工具执行完成：{} pondId={} operator={}", name,
                     context == null ? null : context.activePondId(),

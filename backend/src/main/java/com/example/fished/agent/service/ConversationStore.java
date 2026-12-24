@@ -79,6 +79,13 @@ public class ConversationStore {
             return lastAccess;
         }
 
+        private Long activePond;
+
+        public synchronized void selectPond(Long pondId) {
+            if (!java.util.Objects.equals(activePond, pondId)) clear();
+            activePond = pondId;
+        }
+
         public synchronized void append(LlmModels.ChatMessage message) {
             messages.add(message);
             trimRaw();

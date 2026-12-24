@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth'
 import { usePondStore } from '@/stores/pond'
 import { useRealtimeStore } from '@/stores/realtime'
 import { useUiStore } from '@/stores/ui'
+import { useNavigation } from '@/composables/useNavigation'
 import { adminMenu, farmMenu, flattenMenu, type MenuItem } from '@/router/menu'
 import { weatherApi } from '@/api/weather'
 import { clockTime } from '@/utils/format'
@@ -75,9 +76,7 @@ function closeNotice() {
 }
 
 /* ---------------- 交互 ---------------- */
-function activate(path: string) {
-  router.push(path)
-}
+const { activate } = useNavigation()
 
 function switchPond(event: Event) {
   const id = Number((event.target as HTMLSelectElement).value)

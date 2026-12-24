@@ -107,6 +107,18 @@ async function ack(alert: Alert) {
   }
 }
 
+async function handle(alert: Alert) {
+  const note = window.prompt('请填写已采取的措施或核实结果', alert.handlingNote || '')?.trim()
+  if (!note) return
+  try {
+    await alertApi.handle(alert.id, note)
+    ui.success('处置记录已保存')
+    await load()
+  } catch (e) {
+    ui.error((e as Error).message)
+  }
+}
+
 function go(delta: number) {
   const next = page.value + delta
   if (next < 1 || (totalPages.value && next > totalPages.value)) return
@@ -175,11 +187,13 @@ onMounted(load)
                   {{ alert.statusDesc }}
                 </span>
                 <div v-if="alert.ackBy" class="small muted">{{ alert.ackBy }}</div>
+                <div v-if="alert.handledBy" class="small muted">已处置 · {{ alert.handledBy }}</div>
               </td>
               <td>
                 <button class="btn btn-sm" :disabled="alert.status !== 'pending'" @click.stop="ack(alert)">
                   确认
                 </button>
+                <button class="btn btn-sm" @click.stop="handle(alert)">处置</button>
               </td>
             </tr>
             <tr v-if="!rows.length">

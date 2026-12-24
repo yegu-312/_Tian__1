@@ -9,6 +9,7 @@ public class AeratorDecider {
                            StrategyParams params,Double predictedMin){
         if(params.safetyVetoEnabled()&&
         snapshot.currentDo()<params.safetyFloor()){
+            if (snapshot.aeratorOn()) return Decision.keep(true);
             return Decision.turnOn(String.format(
                     "安全否决：溶氧 %.2f 低于安全下限 %.2f",snapshot.currentDo(),
                     params.safetyFloor()));

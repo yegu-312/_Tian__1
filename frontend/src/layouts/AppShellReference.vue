@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth'
 import { usePondStore } from '@/stores/pond'
 import { useRealtimeStore } from '@/stores/realtime'
 import { useUiStore } from '@/stores/ui'
+import { useNavigation } from '@/composables/useNavigation'
 import { adminMenu, farmMenu, flattenMenu, type MenuItem } from '@/router/menu'
 import { weatherApi } from '@/api/weather'
 import { clockTime } from '@/utils/format'
@@ -23,6 +24,7 @@ const auth = useAuthStore()
 const pondStore = usePondStore()
 const realtime = useRealtimeStore()
 const ui = useUiStore()
+const { activate } = useNavigation()
 
 const { ponds, activeId, activePond, hasActivePonds } = storeToRefs(pondStore)
 const { data: live, online } = storeToRefs(realtime)
@@ -123,7 +125,7 @@ watch(
       :items="menuItems"
       :active-path="route.path"
       :collapsed="collapsed"
-      @item-click="router.push($event.path)"
+      @item-click="activate($event.path)"
       @toggle-collapse="collapsed = !collapsed"
     />
 

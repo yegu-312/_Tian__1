@@ -17,6 +17,7 @@ export const farmMenu: MenuGroup[] = [
     title: '监控',
     items: [
       { path: '/overview', label: '控制中心', icon: 'gauge' },
+      { path: '/twin', label: '数字孪生 ↗', icon: 'monitor' },
       { path: '/water', label: '水质检测', icon: 'droplet' },
       { path: '/metric-do', label: '指标分析', icon: 'chart' },
       { path: '/alerts', label: '告警中心', icon: 'bell' },
@@ -29,7 +30,7 @@ export const farmMenu: MenuGroup[] = [
       { path: '/aerator', label: '增氧策略', icon: 'fan' },
       { path: '/clock', label: '鱼塘时钟', icon: 'clock' },
       { path: '/electricity', label: '电价管理', icon: 'bolt' },
-      { path: '/smart', label: '孪生与调度', icon: 'monitor' },
+      { path: '/smart', label: '智能调度', icon: 'chart' },
     ],
   },
   {

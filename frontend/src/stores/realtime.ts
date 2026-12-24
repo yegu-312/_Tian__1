@@ -15,29 +15,36 @@ export const useRealtimeStore = defineStore('realtime', () => {
   const running = ref(false)
 
   let timer: number | null = null
-  let inFlight = false
+  // 停止轮询或切塘后，旧请求的成功、错误和 finally 都不应覆盖新订阅。
+  let generation = 0
   let currentPondId: number | null = null
+  let predictMinutes: number | undefined
 
   async function refresh(pondId?: number | null) {
-    if (inFlight) return
-    inFlight = true
+    if (loading.value) return
+    const request = generation
     loading.value = true
     try {
-      const result = await monitorApi.realtime({ pondId: pondId ?? undefined, historyLimit: 180 })
+      const result = await monitorApi.realtime({ pondId: pondId ?? undefined, historyLimit: 180, predictMinutes })
+      if (request !== generation) return
       data.value = result
       online.value = true
       error.value = null
       updatedAt.value = Date.now()
     } catch (e) {
+      if (request !== generation) return
+      if (e instanceof ApiError && e.code === 403) clearSnapshot()
       online.value = false
       error.value = e instanceof ApiError ? e.message : '实时数据获取失败'
     } finally {
-      loading.value = false
-      inFlight = false
+      if (request === generation) loading.value = false
     }
   }
 
   function stop() {
+    generation++
+    loading.value = false
+    predictMinutes = undefined
     if (timer !== null) {
       window.clearInterval(timer)
       timer = null
@@ -45,9 +52,13 @@ export const useRealtimeStore = defineStore('realtime', () => {
     running.value = false
   }
 
-  function start(pondId?: number | null) {
-    currentPondId = pondId ?? null
+  function start(pondId?: number | null, horizon?: number) {
+    const id = pondId ?? null
+    if (running.value && currentPondId === id && predictMinutes === horizon) return
     stop()
+    if (currentPondId !== id) clearSnapshot()
+    currentPondId = id
+    predictMinutes = horizon
     running.value = true
     void refresh(currentPondId)
     timer = window.setInterval(() => {
@@ -56,18 +67,21 @@ export const useRealtimeStore = defineStore('realtime', () => {
     }, POLL_INTERVAL)
   }
 
-  /** 切换鱼塘：清空旧数据，避免图表闪一下别的塘 */
+  /** 切换鱼塘沿用当前订阅的预测时长。 */
   function switchPond(pondId: number | null) {
-    if (currentPondId === pondId) return
+    start(pondId, predictMinutes)
+  }
+
+  function clearSnapshot() {
     data.value = null
-    start(pondId)
+    online.value = false
+    error.value = null
+    updatedAt.value = 0
   }
 
   function reset() {
     stop()
-    data.value = null
-    error.value = null
-    updatedAt.value = 0
+    clearSnapshot()
     currentPondId = null
   }
 

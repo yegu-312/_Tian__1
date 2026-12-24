@@ -9,6 +9,7 @@ import java.util.List;
 @Data
 public class ElectricityVO {
 
+    private Long pondId;
     private List<Period> periods;
 
     private List<BigDecimal> hourlyPrices;

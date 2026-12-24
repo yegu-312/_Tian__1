@@ -1,13 +1,12 @@
 <script setup lang="ts">
-/* ==== 数字孪生与智能调度 ====
- * 上：3D 鱼塘数字孪生（实时数据驱动）
- * 中：电价感知调度 vs 固定阈值策略，未来 24 小时模拟对比
+/* ==== 智能调度与预测评估 ====
+ * 上：电价感知调度 vs 固定阈值策略，未来 24 小时模拟对比
  * 下：溶氧预测精度滚动回测（MAE / RMSE / MAPE，对照朴素预测）
  * 本页只读，不改变增氧机与仿真状态。
  */
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { useRealtimeStore } from '@/stores/realtime'
+import { useNavigation } from '@/composables/useNavigation'
 import { usePondStore } from '@/stores/pond'
 import { smartApi } from '@/api/farm'
 import { ApiError } from '@/api/client'
@@ -15,9 +14,9 @@ import type { PredictionReport, SmartSchedule } from '@/api/types'
 import { num } from '@/utils/format'
 import { accuracyOption, savingText, scheduleOption, sensitivityOption } from '@/utils/smartCharts'
 import EChart from '@/components/base/EChart.vue'
-import PondTwinCard from '@/components/twin/PondTwinCard.vue'
+import AssetIcon from '@/components/reference/AssetIcon.vue'
 
-const { data: live } = storeToRefs(useRealtimeStore())
+const { openTwin } = useNavigation()
 const { activeId, activePond } = storeToRefs(usePondStore())
 
 const plan = ref<SmartSchedule | null>(null)
@@ -77,8 +76,12 @@ watch(scenario, reload)
 
 <template>
   <div class="smart">
-    <PondTwinCard v-if="live" :live="live" :pond-name="activePond?.pondName" />
-    <div v-else class="glass-card placeholder">正在连接鱼塘实时数据…</div>
+    <button type="button" class="twin-link" title="在独立窗口打开数字孪生中心" @click="openTwin">
+      <AssetIcon name="monitor" :size="24" />
+      <span class="twin-title">数字孪生中心</span>
+      <span class="twin-pond truncate">{{ activePond?.pondName }} · 水下观察与溶氧预测推演</span>
+      <span class="twin-action">打开三维场景 <span aria-hidden="true">↗</span></span>
+    </button>
 
     <section class="glass-card panel">
       <header class="panel-head">
@@ -109,29 +112,32 @@ watch(scenario, reload)
       </header>
 
       <div v-if="plan?.scenario === 'summer'" class="tip warn">
-        情景推演（非实测）：以当前溶氧与电价为起点，把水温抬到不低于 28℃、耗氧系数放大 {{ plan.consumeFactor }} 倍，
+        情景推演（非实测）：以当前溶氧与电价为起点，把水温基准设为不低于 28℃、耗氧系数放大 {{ plan.consumeFactor }} 倍，日波动模型仍会改变逐时水温；
         模拟夏季高温、高放养密度的鱼塘；鱼塘配置与实时仿真不受影响。
       </div>
 
       <div v-if="plan?.fallback" class="tip">
-        本次推演中电价感知方案不占优（错峰收益不足以抵消额外开机），规划器已采用固定阈值方案，保证不劣于现有策略。
+        固定阈值基线在满足安全底线的候选中成本最低，因此本次采用基线方案。
+      </div>
+      <div v-if="plan && !plan.feasible" class="tip danger">
+        当前设备能力下没有候选能在整个推演周期守住 {{ num(plan.guardLine, 1) }} mg/L 调度余量线（安全底线 + 0.5 mg/L）。下方显示最接近约束的诊断轨迹，不是可执行建议。
       </div>
 
       <div v-if="errorText" class="tip danger">{{ errorText }}</div>
 
       <template v-if="plan">
         <div class="hero">
-          <div class="hero-main" :class="plan.savingRatio >= 0 ? 'good' : 'bad'">
+          <div class="hero-main" :class="plan.feasible ? 'good' : 'bad'">
             <span class="hero-label">相比固定阈值策略</span>
             <strong>{{ savingText(plan.savingRatio) }}</strong>
             <small>
-              ¥{{ num(plan.baseline.cost) }} → ¥{{ num(plan.smart.cost) }} · 功率 {{ num(plan.powerKw) }} kW ×
-              {{ plan.gear }} 档
+              {{ plan.feasible ? '预计电费' : '诊断轨迹电费' }} ¥{{ num(plan.baseline.cost) }} → ¥{{ num(plan.smart.cost) }} · 功率 {{ num(plan.powerKw) }} kW ×
+              {{ plan.selectedGear }} 档
             </small>
           </div>
           <table class="compare">
             <thead>
-              <tr><th>指标</th><th>固定阈值</th><th>电价感知</th></tr>
+              <tr><th>指标</th><th>固定阈值</th><th>{{ plan.feasible ? '电价感知' : '诊断轨迹' }}</th></tr>
             </thead>
             <tbody>
               <tr v-for="row in compareRows" :key="row.label">
@@ -142,7 +148,7 @@ watch(scenario, reload)
             </tbody>
           </table>
         </div>
-        <EChart v-if="scheduleChart" :option="scheduleChart" height="380px" :not-merge="true" />
+        <EChart v-if="scheduleChart && plan.feasible" :option="scheduleChart" height="380px" :not-merge="true" />
         <p class="note">
           背景红色为峰电、绿色为谷电；下方色块为两种策略的增氧机开机时段。模拟使用与仿真引擎相同的物理模型，不含随机扰动。
         </p>
@@ -151,7 +157,7 @@ watch(scenario, reload)
           <EChart :option="sensitivityChart" height="260px" :not-merge="true" />
           <p class="note">
             同一起点与电价下，把耗氧系数放大不同倍数重新模拟。负荷很低时本来就少开机，负荷过高时增氧机只能常开，
-            中等负荷时错峰空间最大。绿色柱表示两种策略都未跌破安全底线，红色柱表示至少一种策略跌破。
+            中等负荷时错峰空间最大。绿色柱表示调度器找到守住安全底线 + 0.5 mg/L 余量线的方案，红色柱表示没有可行候选。
           </p>
         </template>
       </template>
@@ -162,8 +168,7 @@ watch(scenario, reload)
         <div>
           <h3>溶氧预测精度评估</h3>
           <p>
-            滚动回测：在历史曲线上每隔 5 个采样取一个起点，只用起点溶氧与实际开关记录外推，与之后的实测值对比。
-            「朴素预测」假设溶氧保持不变，作为对照。
+            {{ report?.validationNote || '滚动历史回放，同时展示已知未来开关轨迹和起点开关固定的开环预测。' }}
           </p>
         </div>
       </header>
@@ -177,8 +182,11 @@ watch(scenario, reload)
             <span class="score-h">提前 {{ s.horizonMinutes }} 分钟</span>
             <strong>{{ num(s.mae, 3) }}<small>mg/L MAE</small></strong>
             <dl>
-              <div><dt>RMSE</dt><dd>{{ num(s.rmse, 3) }}</dd></div>
-              <div><dt>MAPE</dt><dd>{{ num(s.mape, 1) }}%</dd></div>
+              <div><dt>已知开关轨迹 MAE</dt><dd>{{ num(s.mae, 3) }}</dd></div>
+              <div><dt>已知开关轨迹 RMSE</dt><dd>{{ num(s.rmse, 3) }}</dd></div>
+              <div><dt>开环固定开关 MAE</dt><dd>{{ num(s.openLoopMae, 3) }}</dd></div>
+              <div><dt>开环固定开关 RMSE</dt><dd>{{ num(s.openLoopRmse, 3) }}</dd></div>
+              <div><dt>开环固定开关 MAPE</dt><dd>{{ num(s.openLoopMape, 1) }}%</dd></div>
               <div><dt>朴素预测 MAE</dt><dd>{{ num(s.persistenceMae, 3) }}</dd></div>
               <div><dt>样本数</dt><dd>{{ s.samples }}</dd></div>
             </dl>
@@ -188,6 +196,7 @@ watch(scenario, reload)
             </span>
           </div>
         </div>
+        <p class="note">图中历史曲线来自仿真采样。已知开关回放会读取后续历史开关状态，开环曲线固定预测起点的开关状态。</p>
         <EChart v-if="accuracyChart" :option="accuracyChart" height="300px" :not-merge="true" />
       </template>
     </section>
@@ -201,10 +210,56 @@ watch(scenario, reload)
   gap: 16px;
 }
 
-.placeholder {
-  padding: 32px;
-  text-align: center;
-  color: var(--ink-2);
+.twin-link {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 20px;
+  text-align: left;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  background: linear-gradient(110deg, #113c5b 0%, #125975db 52%, #08635699),
+    url('/assets/background/pond-dashboard-background.png') center 68% / cover;
+  color: white;
+  cursor: pointer;
+}
+
+.twin-title {
+  flex: none;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.twin-pond {
+  min-width: 0;
+  font-size: 13px;
+  color: #def7ff;
+}
+
+.twin-action {
+  flex: none;
+  margin-left: auto;
+  padding: 6px 12px;
+  color: #155476;
+  background: var(--glass-strong);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.twin-link:hover .twin-action {
+  background: var(--surface);
+}
+
+@media (max-width: 620px) {
+  .twin-link {
+    gap: 8px;
+    padding: 12px;
+  }
+  .twin-pond {
+    display: none;
+  }
 }
 
 .panel {

@@ -23,8 +23,8 @@ public class ElectricityController {
     }
    //查看电价配置
     @GetMapping
-    public Result<ElectricityVO> get() {
-        return Result.success(electricityPriceService.getConfig());
+    public Result<ElectricityVO> get(@RequestParam(value = "pondId", required = false) Long pondId) {
+        return Result.success(electricityPriceService.getConfig(pondId));
     }
 
     //增氧机电费统计
@@ -35,10 +35,11 @@ public class ElectricityController {
 
     //更新电价配置
     @PutMapping
-    public Result<ElectricityVO> update(@Valid @RequestBody ElectricityUpdateDTO dto,
+    public Result<ElectricityVO> update(@RequestParam(value = "pondId", required = false) Long pondId,
+                                        @Valid @RequestBody ElectricityUpdateDTO dto,
                                         @RequestHeader(value = "X-Operator", required = false)
                                         String operator) {
-        return Result.success(electricityPriceService.updateConfig(dto, operatorOf(operator)));
+        return Result.success(electricityPriceService.updateConfig(pondId, dto, operatorOf(operator)));
     }
 
     private static String operatorOf(String header) {

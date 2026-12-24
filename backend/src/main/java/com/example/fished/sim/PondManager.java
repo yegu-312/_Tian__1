@@ -12,6 +12,7 @@ import com.example.fished.mapper.AeratorLogMapper;
 import com.example.fished.mapper.AeratorStrategyMapper;
 import com.example.fished.mapper.AlertMapper;
 import com.example.fished.mapper.DoSampleMapper;
+import com.example.fished.mapper.ElectricitySettingVersionMapper;
 import com.example.fished.mapper.PondConfigMapper;
 import com.example.fished.mapper.SimSettingMapper;
 import com.example.fished.sim.event.SimEvent;
@@ -46,6 +47,7 @@ public class PondManager {
     private final AlertMapper alertMapper;
     private final AeratorLogMapper aeratorLogMapper;
     private final DoSampleMapper doSampleMapper;
+    private final ElectricitySettingVersionMapper electricitySettingVersionMapper;
 
     private final Map<Long, SimulationEngine> engines = new ConcurrentHashMap<>();
     private final Map<Long, String> pondNames = new ConcurrentHashMap<>();
@@ -55,13 +57,15 @@ public class PondManager {
                        SimSettingMapper settingMapper,
                        AlertMapper alertMapper,
                        AeratorLogMapper aeratorLogMapper,
-                       DoSampleMapper doSampleMapper) {
+                       DoSampleMapper doSampleMapper,
+                       ElectricitySettingVersionMapper electricitySettingVersionMapper) {
         this.pondConfigMapper = pondConfigMapper;
         this.strategyMapper = strategyMapper;
         this.settingMapper = settingMapper;
         this.alertMapper = alertMapper;
         this.aeratorLogMapper = aeratorLogMapper;
         this.doSampleMapper = doSampleMapper;
+        this.electricitySettingVersionMapper = electricitySettingVersionMapper;
     }
 
     @PostConstruct
@@ -224,6 +228,8 @@ public class PondManager {
 
         String name = config.getPondName();
         alertMapper.delete(new LambdaQueryWrapper<Alert>().eq(Alert::getPondId, pondId));
+        electricitySettingVersionMapper.delete(new LambdaQueryWrapper<com.example.fished.entity.ElectricitySettingVersion>()
+                .eq(com.example.fished.entity.ElectricitySettingVersion::getPondId, pondId));
         aeratorLogMapper.delete(new LambdaQueryWrapper<AeratorLog>().eq(AeratorLog::getPondId, pondId));
         doSampleMapper.delete(new LambdaQueryWrapper<DoSample>().eq(DoSample::getPondId, pondId));
         strategyMapper.delete(new LambdaQueryWrapper<AeratorStrategy>().eq(AeratorStrategy::getPondId, pondId));

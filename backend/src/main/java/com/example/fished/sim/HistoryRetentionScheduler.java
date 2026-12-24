@@ -2,6 +2,7 @@ package com.example.fished.sim;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.fished.entity.DoSample;
+import com.example.fished.service.PlatformService;
 import com.example.fished.mapper.DoSampleMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,25 +25,29 @@ public class HistoryRetentionScheduler {
     private final DoSampleMapper doSampleMapper;
 
     @Value("${app.history.retention-days:31}")
-    private int retentionDays;
+    private int fallbackDays;
+    private final PlatformService platform;
 
-    public HistoryRetentionScheduler(PondManager pondManager, DoSampleMapper doSampleMapper) {
+    public HistoryRetentionScheduler(PondManager pondManager, DoSampleMapper doSampleMapper, PlatformService platform) {
+        this.platform = platform;
         this.pondManager = pondManager;
         this.doSampleMapper = doSampleMapper;
     }
 
     @Scheduled(cron = "0 40 3 * * *")
     public void purgeExpiredSamples() {
+        int retentionDays = Integer.parseInt(platform.getConfig("history.retention.days", String.valueOf(fallbackDays)));
+        if (retentionDays < 1 || retentionDays > 365) throw new IllegalArgumentException("保留天数应在 1 至 365 天之间");
         for (Long pondId : pondManager.pondIds()) {
             try {
-                purgePond(pondId);
+                purgePond(pondId, retentionDays);
             } catch (Exception e) {
                 log.error("鱼塘 #{} 历史记录清理失败（已捕获，其他鱼塘继续）", pondId, e);
             }
         }
     }
 
-    private void purgePond(Long pondId) {
+    private void purgePond(Long pondId, int retentionDays) {
         LocalDateTime current = pondManager.requireEngine(pondId).getSnapshot().pondTime();
         if (current == null) {
             return;
