@@ -103,6 +103,17 @@ function emitScale() {
   if (kmPerPixel) emit('scale', kmPerPixel)
 }
 
+function flyTo(code: string) {
+  scene?.setHover(null)
+  emit('hover', null)
+  return scene?.flyToRegion(code, () => {
+    refreshLabels()
+    emitScale()
+  }) ?? Promise.resolve(false)
+}
+
+defineExpose({ flyTo })
+
 async function rebuild() {
   if (!scene) return
   if (!dem) {

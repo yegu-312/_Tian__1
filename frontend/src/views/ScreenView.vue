@@ -19,6 +19,8 @@ import AppIcon from '@/components/base/AppIcon.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
+const screenMap = ref<InstanceType<typeof ScreenMap> | null>(null)
+const cityTransition = ref(false)
 
 const data = ref<RegionOverview>()
 const alertList = ref<Alert[]>([])
@@ -188,8 +190,17 @@ async function load() {
 function detail(code: string) {
   router.push('/screen/region/' + code)
 }
-function handleSelect(stat: RegionStat) {
+async function handleSelect(stat: RegionStat) {
   if (mapLevel.value === 'city') return detail(stat.adcode)
+  if (cityTransition.value) return
+  cityTransition.value = true
+  try {
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      await screenMap.value?.flyTo(stat.adcode)
+    }
+  } finally {
+    cityTransition.value = false
+  }
   selectedCityCode.value = stat.adcode
   mapLevel.value = 'city'
 }
@@ -335,6 +346,7 @@ onBeforeUnmount(() => {
 
         <div class="map-aura" />
         <ScreenMap
+          ref="screenMap"
           :geo="currentGeo"
           :map-name="currentMapName"
           :stats="mapStats"

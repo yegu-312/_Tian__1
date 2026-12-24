@@ -211,6 +211,8 @@ export class ScreenMapScene {
   private height = 1
   private frame = 0
   private disposed = false
+  private cameraFocus = new THREE.Vector3()
+  private cameraTransition: { frame: number; resolve: (completed: boolean) => void } | null = null
 
   constructor(container: HTMLElement) {
     this.width = Math.max(1, container.clientWidth)
@@ -350,6 +352,74 @@ export class ScreenMapScene {
     return (((this.camera.right - this.camera.left) / this.width) * this.field.metersPerUnit) / 1000
   }
 
+  flyToRegion(adcode: string, onUpdate: () => void) {
+    const entry = this.entries.get(adcode)
+    if (!entry || entry.shape.polygons.length === 0) return Promise.resolve(false)
+
+    this.cancelCameraTransition()
+    const points = entry.shape.polygons.flatMap((polygon) => polygon.outer)
+    const minX = Math.min(...points.map(([x]) => x))
+    const maxX = Math.max(...points.map(([x]) => x))
+    const minY = Math.min(...points.map(([, y]) => y))
+    const maxY = Math.max(...points.map(([, y]) => y))
+    const focus = new THREE.Vector3((minX + maxX) / 2, (BASE_Y + this.relief) / 2, -(minY + maxY) / 2)
+    const elevation = THREE.MathUtils.degToRad(CAMERA_ELEVATION)
+    const direction = new THREE.Vector3(0, Math.sin(elevation), Math.cos(elevation))
+
+    const framingCamera = this.camera.clone()
+    framingCamera.position.copy(focus).addScaledVector(direction, 12)
+    framingCamera.lookAt(focus)
+    framingCamera.updateMatrixWorld()
+
+    const corner = new THREE.Vector3()
+    let halfWidth = 0
+    let halfHeight = 0
+    for (const [x, z] of points) {
+      for (const y of [BASE_Y, this.relief]) {
+        corner.set(x, y, -z).applyMatrix4(framingCamera.matrixWorldInverse)
+        halfWidth = Math.max(halfWidth, Math.abs(corner.x))
+        halfHeight = Math.max(halfHeight, Math.abs(corner.y))
+      }
+    }
+
+    const availableWidth = (this.camera.right - this.camera.left) / 2
+    const availableHeight = (this.camera.top - this.camera.bottom) / 2
+    const targetZoom = Math.min(availableWidth / halfWidth, availableHeight / halfHeight) * 0.9
+    const startFocus = this.cameraFocus.clone()
+    const startZoom = this.camera.zoom
+    const startedAt = performance.now()
+    const duration = 850
+
+    return new Promise<boolean>((resolve) => {
+      const transition = { frame: 0, resolve }
+      this.cameraTransition = transition
+
+      const animate = (now: number) => {
+        if (this.cameraTransition !== transition) return
+        const progress = Math.min((now - startedAt) / duration, 1)
+        const eased = progress < 0.5
+          ? 4 * progress * progress * progress
+          : 1 - Math.pow(-2 * progress + 2, 3) / 2
+
+        this.cameraFocus.lerpVectors(startFocus, focus, eased)
+        this.camera.zoom = startZoom + (targetZoom - startZoom) * eased
+        this.camera.position.copy(this.cameraFocus).addScaledVector(direction, 12)
+        this.camera.lookAt(this.cameraFocus)
+        this.camera.updateProjectionMatrix()
+        onUpdate()
+
+        if (progress === 1) {
+          this.cameraTransition = null
+          resolve(true)
+          return
+        }
+        transition.frame = requestAnimationFrame(animate)
+      }
+
+      transition.frame = requestAnimationFrame(animate)
+    })
+  }
+
   pick(clientX: number, clientY: number): RegionStat | null {
     const rect = this.renderer.domElement.getBoundingClientRect()
     if (!this.pickMesh || !this.field || !rect.width || !rect.height) return null
@@ -369,6 +439,7 @@ export class ScreenMapScene {
   dispose() {
     this.disposed = true
     cancelAnimationFrame(this.frame)
+    this.cancelCameraTransition()
     this.clearContent()
     this.wallMaterial.dispose()
     this.sideTexture.dispose()
@@ -418,9 +489,11 @@ export class ScreenMapScene {
 
   private fitCamera() {
     if (!this.field) return
+    this.cancelCameraTransition()
     const aspect = this.width / this.height
     const { minX, maxX, minY, maxY } = this.field.bounds
     const target = new THREE.Vector3((minX + maxX) / 2, (BASE_Y + this.relief) / 2, -(minY + maxY) / 2)
+    this.cameraFocus.copy(target)
     const elevation = THREE.MathUtils.degToRad(CAMERA_ELEVATION)
     const direction = new THREE.Vector3(0, Math.sin(elevation), Math.cos(elevation))
     this.camera.position.copy(target).addScaledVector(direction, 12)
@@ -447,7 +520,15 @@ export class ScreenMapScene {
     this.camera.right = visibleHalfHeight * aspect
     this.camera.top = visibleHalfHeight
     this.camera.bottom = -visibleHalfHeight
+    this.camera.zoom = 1
     this.camera.updateProjectionMatrix()
+  }
+
+  private cancelCameraTransition() {
+    if (!this.cameraTransition) return
+    cancelAnimationFrame(this.cameraTransition.frame)
+    this.cameraTransition.resolve(false)
+    this.cameraTransition = null
   }
 
   /** 规则网格按真实高程抬升；只保留覆盖区域的格子，轮廓由片元着色器按编号图精确裁切 */
