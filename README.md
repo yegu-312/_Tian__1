@@ -2,6 +2,10 @@
 
 鱼塘溶氧与水质管理平台。前后端分离：`frontend/` 是 Vue 3 单页应用，`backend/` 是 Spring Boot 接口服务，两边可独立开发、独立构建、独立部署。
 
+养殖户端的「数字孪生 ↗」会在独立标签页打开三维养殖场。详见[数字孪生中心使用与比赛演示指南](docs/digital-twin.md)，内含 Blender 模型预览、启动步骤、预热方法与数据说明。
+
+区域详情、移动值守、登录交互、智能助手和演示数据库的维护说明分别见 [区域详情](docs/region-details.md)、[移动值守](docs/mobile-duty.md)、[登录交互](docs/login-interactions.md)、[助手使用说明](docs/agent-playbook.md) 和 [演示数据](docs/demo-data.md)。
+
 ## 目录结构
 
 ```
@@ -13,7 +17,7 @@ _Tian__1/
 │  │  ├─ router/          # hash 路由 + 登录守卫 + 菜单
 │  │  ├─ layouts/         # AppShell：侧边导航 + 顶栏
 │  │  ├─ components/      # EChart、PondMap、图标
-│  │  ├─ views/           # 登录页、养殖端 14 页、管理端 8 页、数据大屏
+│  │  ├─ views/           # 登录页、养殖端、管理端、数据大屏、数字孪生中心
 │  │  ├─ utils/           # 格式化、仿真时间换算、图表 option
 │  │  └─ styles/          # tokens.css + base.css
 │  ├─ public/             # 静态资源（登录页底图等）
